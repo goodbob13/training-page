@@ -1,0 +1,125 @@
+// Вкладки «Прогресс» и «Профиль».
+import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
+import { LEVEL, LIFT, button, esc, header, maxText, num, plural, read } from '../ui.js';
+import { tonnage } from '../coach.js';
+import { EXPERIENCE, sinceMonths } from './start.js';
+
+const date = (at, long) => new Date(at).toLocaleDateString('ru-RU', long ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
+
+// ---------- Прогресс ----------
+export const progress = {
+  tab: 'progress',
+  sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : [],
+
+  render({ app, params }) {
+    const { coach } = app, { log, history, maxes } = coach.state, { current } = coach;
+    const lifts = [...STRENGTH, ...BENCHMARKS].filter(x => maxes[x]).sort((a, b) => !!current?.program.maxes.includes(b) - !!current?.program.maxes.includes(a));
+    const tiles = [[log.length, plural(log.length, 'тренировка', 'тренировки', 'тренировок').split('\u00a0')[1]], [coach.countWorkouts(7), 'за 7 дней']];
+    if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя цикла']);
+    const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
+    return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
+        ${gains.length ? `<p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>` : ''}`, { festive: app.festive })}<main>
+      <section class="band"><div class="in"><h2>Мои максимумы</h2>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
+        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p><div>${button('go', 'maxes', 'Ввести максимумы')}</div>`}</div></section>
+      <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(entry).join('')
+        + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
+  },
+
+  actions: { more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
+};
+
+/** Линия расчётного максимума. Точка под пальцем показывает значение и дату. */
+function chart(lift, history) {
+  const points = history.slice(-40), last = points.at(-1);
+  if (!last) return '';
+  const values = points.map(p => p[1]), low = Math.min(...values), high = Math.max(...values), span = high - low || high * 0.1 || 1;
+  const from = points[0][0], time = last[0] - from || 1;
+  const place = points.map(([at, value], i) => [6 + (at - from) / time * 288, 78 - (high === low ? 0.5 : (value - low) / span) * 64, i]);
+  const line = place.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+  const [x, y] = place.at(-1), first = maxText(lift, values[0]), now = maxText(lift, last[1]);
+  return `<figure class="figure" style="margin:0"><h3>${LIFT[lift]}</h3><div class="load"><span class="big">${now}</span><small class="mut" data-tip>${first === now ? `с ${date(from)}` : `было ${first}, ${date(from)}`}</small></div>
+    ${points.length < 2 ? '' : `<svg class="chart" viewBox="0 0 300 100" role="img" aria-label="${LIFT[lift]}: ${first}, затем ${now}" data-chart="${esc(JSON.stringify(place.map(([px, py, i]) => [+px.toFixed(1), +py.toFixed(1), `${maxText(lift, points[i][1])}, ${date(points[i][0])}`])))}">
+    <line class="base" x1="6" x2="294" y1="86" y2="86"/><path class="line" d="${line}"/><circle class="dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"/>
+    <text x="6" y="98">${date(from)}</text>${date(from) !== date(last[0]) ? `<text x="294" y="98" text-anchor="end">${date(last[0])}</text>` : ''}</svg>`}</figure>`;
+}
+
+/** Ведёт точку графика за пальцем или мышью. */
+export function traceChart(event) {
+  const svg = event.target.closest?.('[data-chart]');
+  if (!svg) return;
+  const box = svg.getBoundingClientRect(), at = (event.clientX - box.left) / box.width * 300;
+  const [x, y, text] = JSON.parse(svg.dataset.chart).reduce((a, b) => Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a);
+  const dot = svg.querySelector('.dot');
+  dot.setAttribute('cx', x);
+  dot.setAttribute('cy', y);
+  svg.parentElement.querySelector('[data-tip]').textContent = text;
+}
+
+function entry(w) {
+  const sets = w.work.flatMap(x => x[3]), lifted = tonnage(sets);
+  const facts = [plural(sets.length + w.scores.length, 'запись', 'записи', 'записей'), lifted >= 100 && `${num((lifted / 1000).toFixed(1))} т`].filter(Boolean).join(', ');
+  return `<details class="note"><summary>${date(w.finished, true)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}. ${facts}</p><ul class="list">
+    ${w.work.map(([name, , , list]) => `<li>${esc(name)}: ${list.map(([kg, reps]) => reps === null ? 'сделано' : kg ? `${num(kg)}\u00a0×\u00a0${reps}` : reps).join(', ')}</li>`).join('')}
+    ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul></details>`;
+}
+
+// ---------- Профиль ----------
+const STEPS = [0.5, 1, 2.5, 5];
+const STATUS = {
+  local: 'Дневник хранится только на этом устройстве.', saving: 'Сохраняю в облако Telegram…', saved: 'Дневник сохранён на телефоне и в облаке Telegram.',
+  error: 'Облако Telegram не ответило. Дневник цел на этом устройстве, отправлю его позже.',
+};
+const nearest = since => Object.keys(EXPERIENCE).map(Number).reduce((a, b) => Math.abs(sinceMonths(b) - since) < Math.abs(sinceMonths(a) - since) ? b : a);
+
+export const profile = {
+  tab: 'profile',
+  sports: () => [],
+
+  render({ app }) {
+    const { coach } = app, { user, prefs } = coach.state, { athlete } = coach;
+    if (!user) return app.redirect('welcome');
+    return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Его задаёт стаж, а введённые максимумы могут опустить на ступень.</p>
+        <div class="fields"><label>Возраст, лет<input data-field="age" inputmode="numeric" autocomplete="off" value="${athlete.age}"></label>
+        <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`, { festive: app.festive })}<main>
+      <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
+        <h2>Стаж</h2><div class="row half">${Object.entries(EXPERIENCE).map(([months, text]) => button('since', months, text, { pressed: +months === nearest(user.since) })).join('')}</div>
+        <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
+        <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
+      <section class="band soft"><div class="in"><h2>Как это работает</h2>
+        <ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
+        <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
+        <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
+        <li><b>Подсобка.</b> Дошёл до верхней границы повторов во всех подходах, и я предложу вес больше.</li>
+        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега, а комплексы сравниваются с прошлым результатом.</li>
+        <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul></div></section>
+      <section class="band"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
+        <p>Своего сервера у приложения нет, аналитики и рекламы тоже. Анкету и дневник никому не отправляю.</p>
+        <div class="row">${app.winter ? button('festive', '', prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : ''}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;
+  },
+
+  status(status) { const line = document.getElementById('status'); if (line) line.textContent = STATUS[status]; },
+
+  actions: {
+    sex: ({ app }, sex) => { app.coach.saveUser({ sex }); app.render(); },
+    since: ({ app }, months) => { app.coach.saveUser({ since: sinceMonths(+months) }); app.render(); },
+    step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
+    festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
+    erase: async ({ app }) => {
+      if (!await app.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
+      app.open('welcome', {}, () => app.store.erase());
+    },
+  },
+
+  on: {
+    blur({ app }, field) {
+      const name = field.dataset.field;
+      if (!name) return;
+      const value = read(field.value), [low, high] = LIMITS[name];
+      if (!(value >= low && value <= high) || (name === 'age' && value % 1)) { app.toast(`Нужно число от ${low} до ${high}`); return app.render(); }
+      const { athlete, state } = app.coach;
+      if (name === 'age' ? value === athlete.age : value === state.user.weight) return;
+      app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
+      app.toast('Сохранено');
+    },
+  },
+};
