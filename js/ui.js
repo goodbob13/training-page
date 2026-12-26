@@ -1,5 +1,5 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
-import { BAR, STRENGTH, isTimed, repRange, usesMax, workingWeight } from './domain.js';
+import { BAR, STRENGTH, usesMax, workingWeight } from './domain.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 
 // ---------- Слова ----------
@@ -74,22 +74,20 @@ export function button(action, value, html, { pressed, cls = '' } = {}) {
   return `<button type="button" data-do="${action}" data-v="${esc(value ?? '')}"${cls ? ` class="${cls}"` : ''}`
     + `${pressed === undefined ? '' : ` aria-pressed="${!!pressed}"`}>${html}</button>`;
 }
+/** Ряд переключателей. Если выбирать не из чего, ряда нет: лишние кнопки только мешают. choices: [[ключ, подпись], …]. */
+export function facet(title, action, choices, active, any) {
+  if (choices.length < 2) return '';
+  const all = any ? [['', any], ...choices] : choices;
+  return `<div class="facet"><h3>${title}</h3><div class="row" role="group" aria-label="${title}">${
+    all.map(([key, name]) => button(action, key, name, { pressed: String(key) === String(active ?? '') })).join('')}</div></div>`;
+}
+export const more = (title, html) => `<details class="more" data-open="${esc(title)}"><summary>${title}</summary><div class="inside">${html}</div></details>`;
 export const sportButtons = (action, active) => `<div class="three" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${name}<small>${count}</small>`, { pressed: key === active })).join('')}</div>`;
-export const face = festive => `<img class="face" src="img/blin-blinych${festive ? '-novogodniy' : ''}.svg" width="132" height="132" alt="">`;
+export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;
 
-export function header(html, { festive } = {}) {
-  return `<header class="band">${festive ? GARLAND : ''}<div class="in">${html}</div></header>`;
-}
-const GARLAND = (() => {
-  const colors = ['#ff5a67', '#ffc400', '#2fcf7f', '#fff'];
-  let wire = 'M0 4', lamps = '';
-  for (let i = 0; i < 28; i++) {
-    wire += ` q30 14 60 0`;
-    lamps += `<circle cx="${i * 60 + 30}" cy="14" r="4.5" fill="${colors[i % 4]}"/>`;
-  }
-  return `<div class="garland" aria-hidden="true"><svg viewBox="0 0 1680 20"><path d="${wire}" fill="none" stroke="#ffffff80" stroke-width="1.5"/>${lamps}</svg></div>`;
-})();
+/** Синяя шапка экрана. Новогодние украшения добавляет decor.js, уже после отрисовки. */
+export const header = html => `<header class="band"><div class="in">${html}</div></header>`;
 
 // ---------- Штанга ----------
 // [кг, высота, толщина, цвет]
@@ -185,7 +183,7 @@ export function metconHtml(metcon, maxes, step) {
     + `<ul>${metcon.work.map(w => `<li>${fill(w, maxes, step)}</li>`).join('')}</ul>`;
 }
 
-function row(item, previous, first, maxes, step) {
+function row(item, previous, first, maxes, step, known) {
   if (item.metcon) {
     return `<tr><td colspan="4" class="mc"><b>Комплекс${item.metcon.label ? `. ${esc(item.metcon.label)}` : ''}</b>`
       + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}</td></tr>`;
@@ -210,6 +208,8 @@ function row(item, previous, first, maxes, step) {
     load = `${pct(item.pct)}% от ${OF_LIFT[item.base]}`;
   } else {
     load = item.rir === null ? esc(item.note) : item.kind === 'ramp' ? `вес растёт, ${reserveText(item.rir)}` : reserveText(item.rir);
+    const usual = known?.(item);
+    if (usual) load = `<span class="kg">${kg(usual)}</span><small>${load}</small>`;
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
@@ -217,26 +217,15 @@ function row(item, previous, first, maxes, step) {
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${item.rest} с</td></tr>`;
 }
 
-export function dayTable(day, maxes, step) {
+/** known: вес подсобки из дневника, если он уже известен. */
+export function dayTable(day, maxes, step, known) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
-  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step));
+  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, known));
   return (day.warmup ? `<p>Разминка: ${esc(day.warmup)}.</p>` : '')
-    + `<table class="stack"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    + `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 export const weekButtons = (count, active) => `<div class="row" role="group" aria-label="Недели">${
   Array.from({ length: count }, (_, i) => button('week', i, i + 1, { pressed: i === active })).join('')}</div>`;
 
-/** Повторы на кнопках под подходом: {main, less}. main пишется одним нажатием, less на случай неудачи. */
-export function repChoices(item, target) {
-  let [low, high] = repRange(item);
-  if (target) low = high = target;
-  if (isTimed(item) || !low || (['test', 'heavy'].includes(item.kind) && !item.pct)) return { main: [], less: [] };
-  const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
-  if (item.reps.includes('+')) return { main: range(low, low + 8), less: range(Math.max(0, low - 3), low) };
-  if (low === high) return { main: [low], less: range(Math.max(0, low - 4), low) };
-  const stride = Math.max(1, Math.ceil((high - low) / 4)), main = [];
-  for (let n = low; n < high; n += stride) main.push(n);
-  return { main: [...main, high], less: low > 1 ? [Math.max(1, low - 2)] : [] };
-}
 export const isStrength = lift => STRENGTH.includes(lift);

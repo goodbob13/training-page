@@ -1,7 +1,7 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
-import { LEVEL, LIFT, button, esc, header, maxText, num, plural, read } from '../ui.js';
-import { tonnage } from '../coach.js';
+import { LEVEL, LIFT, button, esc, header, maxText, more, num, plural, read } from '../ui.js';
+import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { EXPERIENCE, sinceMonths } from './start.js';
 
 const date = (at, long) => new Date(at).toLocaleDateString('ru-RU', long ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
@@ -18,9 +18,9 @@ export const progress = {
     if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя цикла']);
     const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
-        ${gains.length ? `<p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>` : ''}`, { festive: app.festive })}<main>
-      <section class="band"><div class="in"><h2>Мои максимумы</h2>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
-        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p><div>${button('go', 'maxes', 'Ввести максимумы')}</div>`}</div></section>
+        ${gains.length ? `<p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>` : ''}`)}<main>
+      <section class="band"><div class="in"><h2>Мои максимумы</h2><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
+        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(entry).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
   },
@@ -59,8 +59,20 @@ function entry(w) {
   const sets = w.work.flatMap(x => x[3]), lifted = tonnage(sets);
   const facts = [plural(sets.length + w.scores.length, 'запись', 'записи', 'записей'), lifted >= 100 && `${num((lifted / 1000).toFixed(1))} т`].filter(Boolean).join(', ');
   return `<details class="note"><summary>${date(w.finished, true)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}. ${facts}</p><ul class="list">
-    ${w.work.map(([name, , , list]) => `<li>${esc(name)}: ${list.map(([kg, reps]) => reps === null ? 'сделано' : kg ? `${num(kg)}\u00a0×\u00a0${reps}` : reps).join(', ')}</li>`).join('')}
+    ${w.work.map(x => `<li>${esc(x[0])}: ${workText(x)}</li>`).join('')}
     ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul></details>`;
+}
+
+/** «105 кг, 5 × 5». Одинаковые подходы складываем, не по плану помечаем. */
+function workText([, , , sets, mark, planned]) {
+  if (mark === SKIPPED) return 'пропущено';
+  const groups = [];
+  for (const [weight, reps] of sets) {
+    const last = groups.at(-1);
+    if (last && last.weight === weight && last.reps === reps) last.count++; else groups.push({ weight, reps, count: 1 });
+  }
+  const text = groups.map(({ weight, reps, count }) => [weight && `${num(weight)} кг`, reps === null ? !weight && 'сделано' : `${count} × ${planned ? esc(planned) : reps}`].filter(Boolean).join(', ')).join('; ');
+  return mark === MISSED ? `не по плану${text ? `, вышло ${text}` : ''}` : text;
 }
 
 // ---------- Профиль ----------
@@ -80,18 +92,17 @@ export const profile = {
     if (!user) return app.redirect('welcome');
     return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Его задаёт стаж, а введённые максимумы могут опустить на ступень.</p>
         <div class="fields"><label>Возраст, лет<input data-field="age" inputmode="numeric" autocomplete="off" value="${athlete.age}"></label>
-        <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`, { festive: app.festive })}<main>
+        <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`)}<main>
       <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
         <h2>Стаж</h2><div class="row half">${Object.entries(EXPERIENCE).map(([months, text]) => button('since', months, text, { pressed: +months === nearest(user.since) })).join('')}</div>
         <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
-      <section class="band soft"><div class="in"><h2>Как это работает</h2>
-        <ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
+      <section class="band soft"><div class="in"><div>${more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
         <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
         <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
-        <li><b>Подсобка.</b> Дошёл до верхней границы повторов во всех подходах, и я предложу вес больше.</li>
-        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега, а комплексы сравниваются с прошлым результатом.</li>
-        <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul></div></section>
+        <li><b>Подсобка.</b> Запиши вес после тренировки, и в следующий раз я подскажу его. Дошёл до верхней границы повторов, и я предложу вес больше.</li>
+        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
+        <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`)}</div></div></section>
       <section class="band"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
         <p>Своего сервера у приложения нет, аналитики и рекламы тоже. Анкету и дневник никому не отправляю.</p>
         <div class="row">${app.winter ? button('festive', '', prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : ''}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;

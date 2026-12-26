@@ -151,31 +151,6 @@ export function hash(text) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** Порядок подходов: обычные упражнения подряд, суперсеты по кругу. Шаг: {item, set}. */
-export function buildSteps(items) {
-  const steps = [];
-  for (let start = 0; start < items.length;) {
-    let end = start + 1;
-    while (end < items.length && items[end].group === items[start].group) end++;
-    const block = items.slice(start, end).map((item, i) => ({ item: start + i, sets: item.sets }));
-    if (items[start].group) {
-      const rounds = Math.max(...block.map(x => x.sets));
-      for (let set = 1; set <= rounds; set++) for (const x of block) if (set <= x.sets) steps.push({ item: x.item, set });
-    } else {
-      for (const x of block) for (let set = 1; set <= x.sets; set++) steps.push({ item: x.item, set });
-    }
-    start = end;
-  }
-  return steps;
-}
-
-/** Последний подход движения со штангой: после него спрашиваем про запас. */
-export function isLastHeavySet(items, step) {
-  const item = items[step.item];
-  if (!usesMax(item) || step.set < item.sets || item.kind === 'test') return false;
-  return items[step.item + 1]?.name !== item.name;
-}
-
 // ---------- Саморасчёт цикла ----------
 export const DONE = 0, HOLD = 1, MISSED = 2; // чем больше, тем хуже прошла неделя
 
@@ -206,8 +181,6 @@ export function closeWeek(states, growth, trained, planned) {
   }
   return { next, changes };
 }
-
-export const judgeSet = (item, reps) => reps < repRange(item)[0] ? MISSED : DONE;
 
 /** Повторы вышли, но запаса не осталось там, где он должен был быть. */
 export function judgeEffort(item, reserve) {
@@ -281,12 +254,24 @@ export function allowed(program, a, level) {
   return gap === 0 || (program.sport === 'cf' && level === 'advanced' && gap === 1);
 }
 
-/** Подходящие программы, лучшая первой: [{program, score, reasons}]. */
-export function select(programs, a, level, { focus = null, days = null, exclude = null } = {}) {
-  return programs
-    .filter(p => p.key !== exclude && allowed(p, a, level) && (!focus || p.focus === focus))
+/**
+ * Какие цели и сколько дней в неделю есть у этих программ. Показываем только их, чтобы выбор не вёл в пустоту.
+ * Цель главнее: дни считаем уже внутри неё, а неподходящее число дней сбрасываем.
+ */
+export function options(programs, { focus = null, days = null } = {}) {
+  const focuses = [...new Set(programs.map(p => p.focus))];
+  if (!focuses.includes(focus)) focus = null;
+  const suitable = programs.filter(p => !focus || p.focus === focus);
+  const dayCounts = [...new Set(suitable.map(p => p.dpw))].sort((a, b) => a - b);
+  if (!dayCounts.includes(days)) days = null;
+  return { focus, days, focuses, dayCounts, programs: suitable.filter(p => !days || p.dpw === days) };
+}
+
+/** Подходящие программы, лучшая первой: [{program, score, reasons}]. Только что пройденная (last) идёт последней. */
+export function select(programs, a, level, { focus = null, days = null, last = null } = {}) {
+  return options(programs.filter(p => allowed(p, a, level)), { focus, days }).programs
     .map(p => score(p, a, level, focus, days))
-    .sort((x, y) => y.score - x.score);
+    .sort((x, y) => (x.program.key === last) - (y.program.key === last) || y.score - x.score);
 }
 
 /** Каждое правило добавляет или снимает баллы и объясняет себя одной фразой: её видит человек. */

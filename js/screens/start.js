@@ -1,6 +1,7 @@
 // Знакомство, подбор программы и ввод максимумов перед стартом.
-import { LEVELS, LIMITS, recommendedDays } from '../domain.js';
-import { FOCUS, LEVEL_SHORT, SPORT, barbell, button, days, esc, face, header, kg, plural, read, sportButtons, weeks } from '../ui.js';
+import { LEVELS, LIMITS } from '../domain.js';
+import { LEVEL_SHORT, SPORT, barbell, button, days, esc, face, facet, header, kg, plural, read, sportButtons, weeks } from '../ui.js';
+import { dayChoices, goalChoices, programButton } from './catalog.js';
 import { commitLifts, liftEvents, liftFields, liftHeader } from './maxes.js';
 
 const MONTH = 30.44 * 864e5;
@@ -32,7 +33,7 @@ export const welcome = {
       ${step ? `<h1 tabindex="-1">${question[0]}</h1>` : `<h2>${question[0]}</h2>`}${question[1] ? `<p>${question[1]}</p>` : ''}
       <div class="answers">${question[2]}</div>
       ${step ? barbell(WEIGHT_ON_BAR[step], 2.5) : `<p><small>Травма, беременность, болезнь сердца или давление? Сначала поговори с врачом. Острая боль на тренировке значит «стоп».</small></p>
-      <div>${button('look', '', 'Сначала посмотреть программы', { cls: 'plain' })}</div>`}`, { festive: app.festive })
+      <div>${button('look', '', 'Сначала посмотреть программы', { cls: 'plain' })}</div>`}`)
       .replace('class="band"', 'class="band ask"');
   },
 
@@ -66,37 +67,44 @@ export const recommend = {
   sports: ({ app }) => [app.coach.state.wishes.sport],
 
   render({ app, params }) {
-    const { coach } = app, { sport, focus, days: wanted } = coach.state.wishes, { level, athlete } = coach;
-    const [best, ...others] = coach.recommend();
-    const goals = Object.entries(FOCUS[sport]).filter(([key]) => coach.catalog.sport(sport).programs.some(p => p.focus === key
-      && (p.level === level || (sport === 'cf' && level === 'advanced' && p.level === 'intermediate'))));
-    const head = header(`${best ? `<div class="hero">${face(app.festive)}<div><p>Подобрал для тебя</p><h1 tabindex="-1">${esc(best.program.title)}</h1></div></div>
-      <p>${esc(best.program.goal)}. ${weeks(best.program.weekCount)}, ${days(best.program.dpw)} в неделю, одна тренировка ${best.program.minutes.join('–')} минут.</p>
-      ${button('choose', best.program.key, 'Взять эту программу', { cls: 'go' })}
-      <div>${button('details', best.program.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`
-      : '<h1 tabindex="-1">С такими условиями программы нет</h1><p>Измени цель или число дней ниже.</p>'}`, { festive: app.festive });
+    const { coach } = app, { sport } = coach.state.wishes, { level, athlete } = coach;
+    const { matches: [best, ...others], focus, days: wanted, focuses, dayCounts } = coach.recommend(), p = best.program;
     const who = `${athlete.sex === 'male' ? 'мужчина' : 'женщина'}, ${plural(athlete.age, 'год', 'года', 'лет')}, ${kg(athlete.weight)}, уровень ${LEVEL_SHORT[level]}`;
-    return `${head}<main>
-      ${best ? `<section class="band"><div class="in"><h2>Почему она</h2><p>По анкете: ${who}. ${button('go', 'profile', 'Изменить анкету', { cls: 'plain' })}</p>
-        <ul>${best.reasons.map(r => `<li>${esc(r[0].toUpperCase() + r.slice(1))}</li>`).join('')}</ul></div></section>` : ''}
-      ${others.length ? `<section class="band"><div class="in"><h2>Тоже подходят</h2><div class="pick">${others.slice(0, params.more ? 40 : 4)
-        .map(({ program: p }) => button('details', p.key, `${esc(p.title)}<small>${days(p.dpw)} в неделю, ${weeks(p.weekCount)}</small>`)).join('')}</div>
-        ${others.length > 4 && !params.more ? `<div>${button('more', '', `Показать ещё ${others.length - 4}`, { cls: 'plain' })}</div>` : ''}</div></section>` : ''}
-      <section class="band soft"><div class="in"><h2>Подобрать по-другому</h2>${sportButtons('sport', sport)}
-        <h3>Цель</h3><div class="row half">${button('focus', '', 'Любая', { pressed: !focus })}${goals.map(([key, name]) => button('focus', key, name, { pressed: key === focus })).join('')}</div>
-        <h3>Дней в неделю</h3><div class="row">${button('days', '', `Как советуешь: ${recommendedDays(athlete, level)}`, { pressed: !wanted })}${[2, 3, 4, 5, 6].map(n => button('days', n, n, { pressed: n === wanted })).join('')}</div>
-      </div></section></main>`;
+    const shown = params.more ? others : others.slice(0, 4);
+    return `${header(`<div class="hero">${face(app.festive)}<div><p>Советую программу</p><h1 tabindex="-1">${esc(p.title)}</h1></div></div>
+      <p>${esc(p.goal)}. ${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${p.minutes.join('–')} минут.</p>
+      ${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
+      <div>${button('details', p.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`)}<main>
+      <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', sport)}
+        ${facet('Цель', 'focus', goalChoices(sport, focuses), focus, 'Любая')}
+        ${facet('Тренировок в неделю', 'days', dayChoices(dayCounts), wanted, 'Как советуешь')}
+        ${dayCounts.length === 1 ? `<p class="mut">${focus ? 'Под эту цель' : 'На твоём уровне'} все программы на ${days(dayCounts[0])} в неделю.</p>` : ''}</div></section>
+      ${others.length ? `<section class="band"><div class="in"><h2>Тоже подходят</h2><div class="pick">${shown.map(x => programButton(x.program, coach.catalog.sport(sport), 'details')).join('')}</div>
+        ${others.length > shown.length ? `<div>${button('more', '', `Показать ещё ${others.length - shown.length}`)}</div>` : ''}</div></section>` : ''}
+      <section class="band soft"><div class="in"><h2>Почему такая программа</h2>
+        <ul>${best.reasons.map(r => `<li>${esc(r[0].toUpperCase() + r.slice(1))}</li>`).join('')}</ul>
+        <p>По анкете: ${who}. ${button('go', 'profile', 'Изменить анкету', { cls: 'plain' })}</p></div></section></main>`;
   },
 
   actions: {
     choose: ({ app }, key) => app.push('setup', { key }),
-    details: ({ app }, key) => app.showProgram(key),
+    details: ({ app }, key) => app.push('program', { key }),
     more: ({ app, params }) => { params.more = true; app.render(); },
-    sport: ({ app, params }, sport) => { params.more = false; app.coach.saveWishes({ sport, focus: null }); return app.render(); },
-    focus: ({ app }, focus) => { app.coach.saveWishes({ focus: focus || null }); app.render(); },
-    days: ({ app }, n) => { app.coach.saveWishes({ days: +n || null }); app.render(); },
+    sport: (context, sport) => wish(context, { sport, focus: null, days: null }),
+    focus: (context, focus) => wish(context, { focus: focus || null }),
+    days: (context, n) => wish(context, { days: +n || null }),
   },
 };
+
+/** Новое пожелание. Число дней, под которое у новой цели нет программ, забываем. */
+async function wish({ app, params }, fields) {
+  params.more = false;
+  app.coach.saveWishes(fields);
+  await app.need(app.coach.state.wishes.sport);
+  const { focus, days: wanted } = app.coach.recommend();
+  app.coach.saveWishes({ focus, days: wanted });
+  return app.render();
+}
 
 // ---------- Максимумы перед стартом ----------
 export const setup = {
@@ -108,7 +116,7 @@ export const setup = {
     return `${liftHeader({ app, params }, lifts, lifts.length ? 'Введи свои максимумы' : 'Максимумы здесь не нужны', esc(program.title))}
       <main><section class="band"><div class="in">
       ${low ? `<p class="note">По весу тела, стажу и максимумам тебе ближе уровень «${LEVEL_SHORT[level]}», а программа рассчитана на уровень «${LEVEL_SHORT[program.level]}». Начать можно, но на ступень ниже прогресс, скорее всего, пойдёт быстрее.</p>` : ''}
-      ${lifts.length ? `<p>От них считаются все веса цикла. Не знаешь какой-то максимум? Оставь как есть: я прикинул его по анкете и уточню по первым подходам.${coach.athlete.minor ? ' Тебе нет 18: вместо разового максимума лучше ввести чистый подход на 3–8 повторов.' : ''}</p>
+      ${lifts.length ? `<p>От них считаются все веса цикла. Не знаешь какой-то максимум? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.${coach.athlete.minor ? ' Тебе нет 18: вместо разового максимума лучше ввести чистый подход на 3–8 повторов.' : ''}</p>
         ${liftFields({ app, params }, lifts)}` : '<p>Рабочий вес подбираешь по запасу повторов. Я запомню его и подскажу, когда прибавить.</p>'}
       ${button('start', '', 'Начать цикл', { cls: 'go' })}</div></section></main>`;
   },
