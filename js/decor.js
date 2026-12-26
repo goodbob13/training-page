@@ -7,14 +7,17 @@ const THEMES = {
 };
 const MAX_FIGURES = 4;
 const FLAKES = 16;
+// Чем украшать раздел «Питание», если экран не назвал свои продукты
+const FOOD = ['yabloko', 'steyk', 'pomidor', 'yayca', 'ryba', 'avokado', 'brokkoli', 'banan', 'syr'];
 let sky = '';
 
-const picture = (name, cls) => `<img class="${cls}" src="img/art/${name}.svg" alt="" aria-hidden="true">`;
+const picture = (name, cls) => `<img class="${cls}" src="img/${name.includes('/') ? name : `art/${name}`}.svg" alt="" aria-hidden="true">`;
 const take = (list, i) => list[i % list.length];
 
-/** screen: имя экрана, от него зависит, кто где стоит. */
+/** screen: имя экрана, от него зависит, кто где стоит. Экран питания называет свои рисунки сам: <main data-art="ris file">. */
 export function decorate(view, festive, screen) {
   const theme = THEMES[festive ? 'ny' : 'zal'], shift = [...screen].reduce((sum, c) => (sum * 7 + c.charCodeAt(0)) % 997, 0);
+  const own = view.querySelector('main')?.dataset.art?.split(' ').filter(Boolean).map(x => `food/${x}`), things = own ? [...own, ...FOOD.map(x => `food/${x}`)] : theme.things;
   document.body.classList.toggle('festive', festive);
   drawSky(festive);
 
@@ -23,11 +26,12 @@ export function decorate(view, festive, screen) {
     const title = band.querySelector(':scope > .in > h2:first-child');
     if (!title || count >= MAX_FIGURES) continue;
     const first = !count && !band.previousElementSibling;
-    title.insertAdjacentHTML('afterbegin', picture(first ? take(theme.heroes, shift) : take(theme.things, shift + count), first ? 'art hero-art' : 'art'));
+    if (!first && own && count >= own.length) break; // свои рисунки кончились, случайные к тексту не подойдут
+    title.insertAdjacentHTML('afterbegin', picture(first ? take(theme.heroes, shift) : own ? own[count] : take(things, shift + count), first ? 'art hero-art' : 'art'));
     title.classList.add('with-art');
     count++;
   }
-  const scene = `<div class="scene" aria-hidden="true"><div>${picture(take(theme.things, shift + 1), '')}${picture(take(theme.heroes, shift + 1), 'tall')}${picture(take(theme.things, shift), '')}</div></div>`;
+  const scene = `<div class="scene" aria-hidden="true"><div>${picture(take(things, own ? 0 : shift + 1), '')}${picture(take(theme.heroes, shift + 1), 'tall')}${picture(take(things, own ? 1 : shift), '')}</div></div>`;
   (view.querySelector('.ask') ?? view).insertAdjacentHTML('beforeend', scene);
 }
 

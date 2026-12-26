@@ -1,14 +1,15 @@
-// Вкладка «База»: поиск по упражнениям и людям, карточка упражнения со схемой и карточка спортсмена или тренера. Кардио в cardio.js.
-import { GROUPS, MUSCLES, cardios, exerciseOf, exercises, people, personOf } from '../base.js';
+// Вкладка «База»: поиск по упражнениям и людям, карточка упражнения со схемой и карточка спортсмена или тренера. Кардио в cardio.js, питание в food.js.
+import { GROUPS, MUSCLES, cardios, exerciseOf, exercises, foods, people, personOf } from '../base.js';
 import { authorsOf, sportOf } from '../catalog.js';
 import { figure } from '../figure.js';
 import { VIEWS } from '../poses.js';
 import { cardioButton, cardioList } from './cardio.js';
+import { foodButton, foodList } from './food.js';
 import { exerciseButton, muscles, play, still, thumb } from '../shapes.js';
 import { SPORT, button, days, esc, header, linkify, plural, weeks } from '../ui.js';
 
-const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'] };
-const HINT = { exercises: 'Например, жим лёжа', people: 'Например, Сарычев', cardio: 'Например, ходьба' };
+const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'], food: ['Питание', 'рацион и диеты'] };
+const HINT = { exercises: 'Например, жим лёжа', people: 'Например, Сарычев', cardio: 'Например, ходьба', food: 'Например, сушка' };
 const SHOWN = 24;
 // Что искали в последний раз. Живёт, пока открыто приложение
 const view = { kind: 'exercises', query: '', group: null, sport: null, all: false };
@@ -22,13 +23,13 @@ const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.nam
 // ---------- Поиск ----------
 export const base = {
   tab: 'base',
-  ready: () => Promise.all([exercises.load(), people.load(), cardios.load()]),
+  ready: () => Promise.all([exercises.load(), people.load(), cardios.load(), foods.load()]),
   open: ({ app }) => { view.sport ??= app.coach.state.wishes.sport; },
 
   render(context) {
     const [title, html] = results(context);
     return `${header(`<h1 tabindex="-1">База</h1>
-        <div class="three" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
+        <div class="three sports" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
     button('kind', key, `<b>${name}</b><small>${note}</small>`, { pressed: key === view.kind })).join('')}</div>
         <div class="find"><input id="query" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск"
           placeholder="${HINT[view.kind]}" value="${esc(view.query)}">${button('clear', '', 'Стереть', { cls: view.query ? '' : 'gone' })}</div>`)}
@@ -52,6 +53,8 @@ export const base = {
     open: ({ app }, id) => app.push('exercise', { id }),
     person: ({ app }, id) => app.push('person', { id }),
     cardio: ({ app }, id) => app.push('cardio', { id }),
+    food: ({ app }, id) => app.push('food', { id }),
+    topic: ({ app }, topic) => app.push('foodTopic', { topic }),
   },
 };
 
@@ -67,6 +70,7 @@ function refresh(context) {
 function results(context) {
   if (view.query.trim()) return found();
   if (view.kind === 'cardio') return ['Кардиотренировки', cardioList(context.app.coach)];
+  if (view.kind === 'food') return ['Питание', foodList(context.app.coach)];
   return view.kind === 'people' ? everyone(context) : view.group ? group() : groups();
 }
 
@@ -77,7 +81,7 @@ function shortList(items, one) {
 }
 
 function found() {
-  const shelves = { exercises: [exercises, exerciseButton], people: [people, personButton], cardio: [cardios, cardioButton] };
+  const shelves = { exercises: [exercises, exerciseButton], people: [people, personButton], cardio: [cardios, cardioButton], food: [foods, foodButton] };
   const [own, one] = shelves[view.kind], { items, typo } = own.find(view.query);
   // Другие разделы показываем, когда здесь пусто или когда там совпало точнее
   const aside = Object.keys(KINDS).filter(kind => kind !== view.kind).map(kind => {

@@ -1,7 +1,9 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
+import { ADULT, emptyFood } from '../food.js';
 import { LEVEL, LIFT, button, date, esc, header, maxText, more, num, plural, read } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
+import { normResult, normSection } from './food.js';
 import { EXPERIENCE, sinceMonths } from './start.js';
 
 const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
@@ -84,6 +86,12 @@ const STATUS = {
 };
 const nearest = since => Object.keys(EXPERIENCE).map(Number).reduce((a, b) => Math.abs(sinceMonths(b) - since) < Math.abs(sinceMonths(a) - since) ? b : a);
 
+function setFood(app, food) {
+  app.coach.state.food = food;
+  app.store.save();
+  app.render();
+}
+
 export const profile = {
   tab: 'profile',
   sports: () => [],
@@ -98,13 +106,14 @@ export const profile = {
         <h2>Стаж</h2><div class="row half">${Object.entries(EXPERIENCE).map(([months, text]) => button('since', months, text, { pressed: +months === nearest(user.since) })).join('')}</div>
         <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
-      <section class="band soft"><div class="in"><div>${more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
+      <section class="band soft"><div class="in">${normSection(coach)}</div></section>
+      <section class="band"><div class="in"><div>${more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
         <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
         <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
         <li><b>Подсобка.</b> Запиши вес после тренировки, и в следующий раз я подскажу его. Дошёл до верхней границы повторов, и я предложу вес больше.</li>
         <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
         <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`)}</div></div></section>
-      <section class="band"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
+      <section class="band soft"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
         <p>Своего сервера у приложения нет, аналитики и рекламы тоже. Анкету и дневник никому не отправляю.</p>
         <div class="row">${app.winter ? button('festive', '', prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : ''}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;
   },
@@ -115,6 +124,11 @@ export const profile = {
     sex: ({ app }, sex) => { app.coach.saveUser({ sex }); app.render(); },
     since: ({ app }, months) => { app.coach.saveUser({ since: sinceMonths(+months) }); app.render(); },
     step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
+    foodOn: ({ app }) => setFood(app, emptyFood()),
+    foodOff: ({ app }) => setFood(app, null),
+    goal: ({ app }, goal) => setFood(app, { ...app.coach.state.food, goal }),
+    activity: ({ app }, activity) => setFood(app, { ...app.coach.state.food, activity }),
+    careful: ({ app }) => setFood(app, { ...app.coach.state.food, careful: !app.coach.state.food.careful }),
     festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
     erase: async ({ app }) => {
       if (!await app.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
@@ -127,10 +141,15 @@ export const profile = {
       const name = field.dataset.field;
       if (!name) return;
       const value = read(field.value), [low, high] = LIMITS[name];
+      if (name === 'height' && !field.value.trim()) return;
       if (!(value >= low && value <= high) || (name === 'age' && value % 1)) { app.toast(`Нужно число от ${low} до ${high}`); return app.render(); }
-      const { athlete, state } = app.coach;
-      if (name === 'age' ? value === athlete.age : value === state.user.weight) return;
-      app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
+      const { athlete, state } = app.coach, before = name === 'height' ? state.food.height : athlete[name];
+      if (value === before) return;
+      if (name === 'height') { state.food.height = value; app.store.save(); }
+      else app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
+      if (name === 'age' && (before < ADULT) !== (value < ADULT)) app.render();
+      const norm = document.getElementById('norm');
+      if (norm) norm.innerHTML = normResult(app.coach); // только ответ: поля и кнопки остаются на месте
       app.toast('Сохранено');
     },
   },
