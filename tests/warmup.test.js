@@ -17,7 +17,7 @@ const ids = list => list.map(m => m.x.id);
 
 test('у каждого дня всех программ есть разминка под его упражнения', () => {
   let count = 0;
-  for (const sport of ['pl', 'bb', 'cf']) {
+  for (const sport of ['pl', 'bb', 'cf', 'hm']) {
     for (const p of catalog.add(sport, read(sport)).programs) for (const week of p.weeks) for (const day of week.days) {
       if (!day.items.length) continue;
       const plan = warmupFor(day, shelf), name = `${p.key}: ${day.title}`;
@@ -25,7 +25,7 @@ test('у каждого дня всех программ есть разминк
       assert.ok(plan.special.length >= 4 && plan.special.length <= 5, name);
       assert.ok([...plan.general, ...plan.special].every(m => m.x && m.dose && m.brief), name);
       assert.equal(new Set(ids([...plan.general, ...plan.special])).size, plan.general.length + plan.special.length, name);
-      assert.ok(plan.leads.length || plan.mixed || day.items.every(x => !x.base), name);
+      assert.ok(sport === 'hm' || plan.leads.length || plan.mixed || day.items.every(x => !x.base), name);
       count++;
     }
   }

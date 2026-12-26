@@ -1,9 +1,10 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
-import { BAR, STRENGTH, usesMax, workingWeight } from './domain.js';
+import { BAR, REP_LIFTS, STRENGTH, targetReps, usesMax, workingWeight } from './domain.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 
 // ---------- Слова ----------
-export const SPORT = { bb: ['Бодибилдинг', '51 программа'], pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'] };
+export const SPORT = { bb: ['Бодибилдинг', '51 программа'], pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
+  hm: ['Дома', 'снаряды или свой вес', 'домашние тренировки'] };
 export const LEVEL = { beginner: 'Начинающий, до года', intermediate: 'Средний, 1–5 лет', advanced: 'Продвинутый, от 5 лет' };
 export const LEVEL_SHORT = { beginner: 'начинающий', intermediate: 'средний', advanced: 'продвинутый' };
 export const FOCUS = {
@@ -11,11 +12,13 @@ export const FOCUS = {
   bb: { general: 'Всё тело', chest: 'Грудь', back: 'Спина', shoulders: 'Плечи', arms: 'Руки', legs: 'Ноги', glutes: 'Ягодицы' },
   cf: { base: 'База', general: 'Общая форма', fatloss: 'Снижение жира', strength: 'Сила', engine: 'Выносливость',
     gymnastics: 'Гимнастика', body: 'Крепкое тело', competition: 'Соревнования' },
+  hm: { relief: 'Рельеф', strength: 'Сила', endurance: 'Выносливость' },
 };
 export const LIFT = {
   squat: 'Присед', bench: 'Жим лёжа', deadlift: 'Становая тяга', ohp: 'Жим стоя', front_squat: 'Фронтальный присед',
-  clean: 'Взятие на грудь', snatch: 'Рывок', pullup: 'Подтягивания', row: 'Гребля 2 км', run: 'Бег 5 км',
+  clean: 'Взятие на грудь', snatch: 'Рывок', pushup: 'Отжимания', pullup: 'Подтягивания', dip: 'Отжимания на брусьях', row: 'Гребля 2 км', run: 'Бег 5 км',
 };
+const OF_REPS = { pushup: 'отжиманий', pullup: 'подтягиваний', dip: 'отжиманий на брусьях' };
 export const OF_LIFT = {
   squat: 'приседа', bench: 'жима лёжа', deadlift: 'становой', ohp: 'жима стоя', front_squat: 'фронтального приседа',
   clean: 'взятия', snatch: 'рывка',
@@ -48,7 +51,7 @@ export function clock(seconds) {
 }
 
 export function maxText(lift, value) {
-  if (lift === 'pullup') return plural(Math.round(value), 'повтор', 'повтора', 'повторов');
+  if (isReps(lift)) return plural(Math.round(value), 'повтор', 'повтора', 'повторов');
   return lift === 'row' || lift === 'run' ? clock(value) : kg(half(value));
 }
 
@@ -84,7 +87,7 @@ export function facet(title, action, choices, active, any) {
     all.map(([key, name]) => button(action, key, name, { pressed: String(key) === String(active ?? '') })).join('')}</div></div>`;
 }
 export const more = (title, html) => `<details class="more" data-open="${esc(title)}"><summary>${title}</summary><div class="inside">${html}</div></details>`;
-export const sportButtons = (action, active) => `<div class="three" role="group" aria-label="Направление">${
+export const sportButtons = (action, active) => `<div class="three sports" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${name}<small>${count}</small>`, { pressed: key === active })).join('')}</div>`;
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;
 
@@ -173,9 +176,10 @@ export function barPanel(lifts, chosen, step, caption, put) {
 export const warmupButton = (program, week, day) => program.weeks[week].days[day].items.length
   ? `<div>${button('warmup', `${program.key}/${week}/${day}`, 'Разминка')}</div>` : '';
 
-/** Подставляет вес и темп: {clean*55} → «65 кг», {row+6} → «2:06 на 500 м». */
+/** Подставляет вес и темп: {clean*55} → «65 кг», {row+6} → «2:06 на 500 м». {@Название} становится кнопкой с техникой. */
 export function fill(text, maxes, step) {
   return esc(text)
+    .replace(/\{@([^}]+)\}/g, (_, name) => button('exercise', name, name, { cls: 'plain name' }))
     .replace(/\{(\w+)\*(\d+)\}/g, (_, lift, value) => maxes[lift]
       ? `<span class="n">${kg(workingWeight({ base: lift, pct: value / 100 }, 1, maxes, step))}</span>` : `${value}% от ${OF_LIFT[lift]}`)
     .replace(/\{(row|run)([+-]\d+)\}/g, (_, lift, shift) => {
@@ -189,7 +193,7 @@ export function metconHtml(metcon, maxes, step) {
     + `<ul>${metcon.work.map(w => `<li>${fill(w, maxes, step)}</li>`).join('')}</ul>`;
 }
 
-function row(item, previous, first, maxes, step, known) {
+function row(item, previous, first, maxes, step, coach) {
   if (item.metcon) {
     return `<tr><td colspan="4" class="mc"><b>Комплекс${item.metcon.label ? `. ${esc(item.metcon.label)}` : ''}</b>`
       + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}</td></tr>`;
@@ -197,8 +201,10 @@ function row(item, previous, first, maxes, step, known) {
   const reps = esc(item.reps), weight = workingWeight(item, item.sets, maxes, step);
   let sets = `${item.sets} × ${reps}`, load;
   if (item.kind === 'reps_pct') {
-    sets = `${item.sets} × ${maxes.pullup ? Math.max(1, Math.round(maxes.pullup * item.pct)) : reps}`;
-    load = `${pct(item.pct)}% от максимума подтягиваний`;
+    const target = targetReps(item, maxes);
+    if (target) sets = `${item.sets} × ${target}`;
+    load = `${pct(item.pct)}% от максимума ${OF_REPS[item.base]}`;
+    if (!target && item.harder) load = 'запас 2<small>Введи максимум, и я посчитаю повторы точнее</small>';
   } else if (item.kind === 'max_reps') {
     [sets, load] = ['1 × максимум', 'тест, только чистые повторы'];
   } else if (item.kind === 'heavy' || (item.kind === 'test' && !item.pct)) {
@@ -214,8 +220,9 @@ function row(item, previous, first, maxes, step, known) {
     load = `${pct(item.pct)}% от ${OF_LIFT[item.base]}`;
   } else {
     load = item.rir === null ? esc(item.note) : item.kind === 'ramp' ? `вес растёт, ${reserveText(item.rir)}` : reserveText(item.rir);
-    const usual = known?.(item);
+    const usual = coach?.accessoryWeight(item), aim = coach?.aim(item);
     if (usual) load = `<span class="kg">${kg(usual)}</span><small>${load}</small>`;
+    if (aim) load += aimText(item, aim);
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
@@ -223,10 +230,16 @@ function row(item, previous, first, maxes, step, known) {
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${item.rest} с</td></tr>`;
 }
 
-/** known: вес подсобки из дневника, если он уже известен. */
-export function dayTable(day, maxes, step, known) {
+/** Чего добиваться сегодня в домашнем упражнении и когда пора его усложнить. */
+function aimText(item, { reps, harder }) {
+  if (harder) return `<small class="aim">${reps ? `В прошлый раз вышел верх. Теперь труднее, начни с ${reps}` : 'Стало легко? Сделай труднее'}. ${esc(item.harder)}</small>`;
+  return reps ? `<small class="aim">Цель сегодня: ${reps} или больше</small>` : '';
+}
+
+/** coach нужен для сегодняшнего дня: он помнит прошлые веса и повторы. */
+export function dayTable(day, maxes, step, coach) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
-  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, known));
+  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach));
   return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
@@ -234,3 +247,5 @@ export const weekButtons = (count, active) => `<div class="row" role="group" ari
   Array.from({ length: count }, (_, i) => button('week', i, i + 1, { pressed: i === active })).join('')}</div>`;
 
 export const isStrength = lift => STRENGTH.includes(lift);
+/** Максимум считается в повторах. */
+export const isReps = lift => REP_LIFTS.includes(lift);

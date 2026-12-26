@@ -20,6 +20,7 @@
 .disc.pl { --plate: #d2202f; }
 .disc.bb { --plate: #0a1f44; }
 .disc.cf { --plate: #0f7a43; }
+.disc.hm { --plate: #8a4b00; }
 .name { font: inherit; min-height: 0; padding: 2px 0; text-align: left; }
 .by .plain, .cx .plain { min-height: 32px; }
 

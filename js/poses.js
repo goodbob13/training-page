@@ -98,7 +98,7 @@ export const VIEWS = {
     gear: (j, g) => ({ back: bench(g, -76, 42, 38) + g.plate([j.hip[0] + 4, j.hip[1] + 14]), front: g.hub([j.hip[0] + 4, j.hip[1] + 14]) }),
   },
   bridge: { box: [-85, -12, 165, 88], caps: ['Лёжа', 'Таз вверху'], poses: [{ hip: [8, 13], lean: -90, foot: [44, 8], arm: [80, 2] }, { hip: [8, 40], lean: -124, head: 34, foot: [44, 8], arm: [84, 2] }] },
-  bridge_one: { box: [-85, -12, 185, 123], caps: ['Лёжа', 'Таз вверху'], poses: [{ hip: [8, 13], lean: -90, foot: [44, 8], leg2: [128, 0], arm: [80, 2] }, { hip: [8, 40], lean: -124, head: 34, foot: [44, 8], leg2: [124, 0], arm: [84, 2] }].map(p => ({ ...p, ankle2: 0, toe: 0 })) },
+  bridge_one: { box: [-85, -12, 185, 123], caps: ['Лёжа', 'Таз вверху'], poses: [{ hip: [8, 13], lean: -90, foot: [44, 8], leg2: [128, 0], toe2: 128, arm: [80, 2] }, { hip: [8, 40], lean: -124, head: 34, foot: [44, 8], leg2: [124, 0], toe2: 124, arm: [84, 2] }] },
   kickback: {
     box: [-85, -6, 150, 192], caps: ['Начало', 'Нога отведена'],
     poses: [[12, 10], [-38, 6]].map(leg => ({ hip: [-6, 92], lean: 24, leg, ankle: 0, foot2: [-2, 8], toe2: 0, hand: [44, 116] })),

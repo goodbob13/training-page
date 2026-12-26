@@ -12,7 +12,7 @@ const CLOUD_TIMEOUT = 6000;
 export const emptyState = () => ({
   v: VERSION,
   user: null,       // {sex, birth, since, weight, step}
-  wishes: { sport: 'pl', focus: null, days: null },
+  wishes: { sport: 'pl', focus: null, days: null }, // home: {goal, gear} для домашних программ
   maxes: {},        // {движение: {value, source, outcome, streak}}
   history: {},      // {движение: [[время, значение], …]}
   cycle: null,      // {id, program, week, day, start, started, resumed, base, events}: events нужны, чтобы исправлять прошедшие дни

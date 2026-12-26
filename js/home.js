@@ -148,7 +148,7 @@ class Builder {
     switch (name) {
       case 'circle': {
         const work = this.#lines(['legs', 'push', 'hinge', 'pull']).map(say);
-        if (!rank) { const minutes = [10, 12, 14, 8][at]; return this.metcon(`Круги, ${mins(minutes)}`, 'Сколько кругов успеешь в ровном темпе', work, minutes, 'rounds', 'amrap', compare || 'Темп такой, чтобы мог говорить фразами. Тяжело: отдохни полминуты между кругами.'); }
+        if (!rank) { const minutes = [10, 12, 14, 8][at]; return this.metcon(`Круги, ${mins(minutes)}`, 'Сколько кругов успеешь в ровном темпе', work, minutes, 'rounds', 'amrap', compare || 'Держи темп, при котором можешь говорить фразами. Тяжело: отдохни полминуты между кругами.'); }
         const rounds = [4, 5, 6, 3][at];
         return this.metcon(`${rounds} ${plural(rounds, 'круг', 'круга', 'кругов')} на время`, 'Одно упражнение сразу за другим', work, rounds * 4, 'time', 'for_time', compare || 'Начни спокойно: последний круг не должен быть медленнее первого.');
       }
@@ -241,8 +241,8 @@ class Builder {
       title: `${GOAL_NAMES[goal]}: ${used.length ? gearText(used) : 'без снарядов'}`, used, idle, weeks,
       minutes: minutes(weeks), maxes: Object.keys(LIFTS).filter(x => maxes.includes(x)), vol: this.#volume(),
       cards: [
-        used.length && ['Зачем каждый снаряд', used.map(x => `• ${upper(GEAR_NAMES[x])}: ${data.roles[x][goal]}.`).join('\n')],
-        idle.length && ['Что осталось в стороне', idle.map(x => `• ${upper(GEAR_NAMES[x])}: ${data.idle[x]}.`).join('\n')],
+        used.length && ['Зачем каждый снаряд', used.map(x => `• ${upper(GEAR_NAMES[x])}. ${upper(data.roles[x][goal])}.`).join('\n')],
+        idle.length && ['Что осталось в стороне', idle.map(x => `• ${upper(GEAR_NAMES[x])}. ${upper(data.idle[x])}.`).join('\n')],
         ['Как прибавлять', PROGRESS[goal]],
         !gear.length && goal !== 'endurance' && ['Без турника мало тяг', 'Спине дома труднее всего найти нагрузку. Турник или одна резинка заметно расширят программу.'],
       ].filter(Boolean),
@@ -275,7 +275,7 @@ const ABOUT = {
 };
 const AFTER = {
   relief: 'Сравни повторы с первой неделей и фото с начала цикла. Повтори цикл с новыми максимумами или возьми четыре недели силы, а потом вернись.',
-  strength: 'Введи новые максимумы и повтори цикл. Через 2–3 цикла смени цель или добавь снаряд: телу нужен новый вес.',
+  strength: 'Повтори цикл: повторы посчитаю от новых максимумов. Через 2–3 цикла смени цель или добавь снаряд: телу нужен новый вес.',
   endurance: 'Сравни контрольный круг с первым днём. Стало быстрее: повтори цикл или перейди на уровень выше. Четыре недели силы между циклами тоже помогут.',
 };
 const PROGRESS = {

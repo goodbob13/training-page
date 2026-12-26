@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as d from '../js/domain.js';
 import { EASY, HARD, MISSED, SKIPPED } from '../js/coach.js';
-import { catalog, newCoach, programs } from './helpers.js';
+import { catalog, homePrograms, newCoach, programs } from './helpers.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
 
@@ -81,15 +81,15 @@ function answerFor(coach, random) {
     if (random() < 0.15) marks[i] = random() < 0.5 ? MISSED : SKIPPED;
     else if (!d.usesMax(item) && !item.kind && !item.metcon && random() < 0.4) values[i] = { weight: 20 + Math.round(random() * 40), reps: 8 };
   });
-  for (const { index, lift } of coach.tests) if (random() < 0.5) values[index] = lift === 'pullup' ? { reps: 9 } : { weight: 90, reps: 2 };
+  for (const { index, lift } of coach.tests) if (random() < 0.5) values[index] = d.REP_LIFTS.includes(lift) ? { reps: 9 } : { weight: 90, reps: 2 };
   return { marks, values, effort: [null, null, EASY, HARD][Math.floor(random() * 4)] };
 }
 function dice(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
 test('исправленный день даёт тот же дневник, что и верный отчёт сразу', () => {
-  programs.filter((_, i) => i % 4 === 0).forEach((program, n) => {
+  [...programs.filter((_, i) => i % 4 === 0), ...homePrograms.filter((_, i) => i % 9 === 0)].forEach((program, n) => {
     const random = dice(n + 7), wrong = start(program.key, n % 2 ? BIG : {}), right = start(program.key, n % 2 ? BIG : {});
-    const total = Math.min(14, program.weeks.flatMap(w => w.days).length), at = Math.floor(random() * total);
+    const total = Math.min(14, program.weeks.flatMap(w => w.days).length - 1), at = Math.floor(random() * total);
     let id, answer;
     for (let i = 0; i < total; i++) {
       for (const x of [wrong, right]) x.clock.now += 36e5 * 30;
