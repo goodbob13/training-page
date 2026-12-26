@@ -1,6 +1,9 @@
 // Каталог программ: загружает data/*.json и превращает короткие записи в понятные объекты.
 
-export const SPORTS = ['bb', 'pl', 'cf'];
+import { grows } from './domain.js';
+import { buildHome } from './home.js';
+
+export const SPORTS = ['bb', 'pl', 'cf', 'hm'];
 export const sportOf = key => key.slice(0, 2);
 
 export class Catalog {
@@ -17,6 +20,7 @@ export class Catalog {
   }
 
   add(sport, raw) {
+    if (sport === 'hm') raw = buildHome(raw); // домашние недели собираются на месте
     const programs = raw.programs.map(p => program(sport, p, raw));
     this.#sports[sport] = { ...raw, programs, byKey: new Map(programs.map(p => [p.key, p])) };
     return this.#sports[sport];
@@ -28,22 +32,25 @@ export class Catalog {
 
 function program(sport, raw, data) {
   let weeks;
-  return {
-    ...raw, sport,
-    get weeks() { // недели разбираем, только когда программу открыли
-      return weeks ??= raw.weeks.map(([phase, days]) => ({
-        phase, days: days.map(([title, items, warmup = '']) => ({ title, warmup, items: items.map(i => item(i, data)) })),
-      }));
-    },
-    weekCount: raw.weeks.length,
-  };
+  // Не копия, а надстройка: домашняя программа считает свои поля, только когда к ним обратились
+  return Object.create(raw, {
+    sport: { value: sport },
+    weekCount: { value: raw.weekCount ?? raw.weeks.length },
+    weeks: { get: () => weeks ??= raw.weeks.map(([phase, days]) => ({ // разбираем, только когда программу открыли
+      phase, days: days.map(([title, items, warmup = '']) => ({ title, warmup, items: items.map(i => item(i, data)) })),
+    })) },
+  });
 }
 
+/** Тренеры, по мотивам которых составлена программа. */
+export const authorsOf = (data, p) => data.authors?.(p) ?? data.coaches.filter(c => c.progs.includes(p.key));
+
 function item(raw, data) {
-  const [index, sets, reps, pct, base, rir, note, rest, group, tech, tip, kind = '', metcon] = raw;
+  const [index, sets, reps, pct, base, rir, note, rest, group, tech, tip, kind = '', metcon, harder = '', loaded = true] = raw;
   const [name, , commonTip] = data.ex[index];
   return {
-    name, sets, reps, pct, base, note, rest, group, kind,
+    name, sets, reps, pct, base, note, rest, group, kind, loaded,
+    harder, // как усложнить движение, когда вес прибавить нечем
     rir: rir < 0 ? null : rir,
     tip: tip || commonTip || '',
     tech: tech ? data.tech[tech - 1] : '',
@@ -51,8 +58,8 @@ function item(raw, data) {
   };
 }
 
-/** Движения, вес которых на этой неделе считается от максимума. */
+/** Движения, вес или повторы которых на этой неделе считаются от максимума. */
 export function strengthLifts(program, week) {
   const items = program.weeks[week].days.flatMap(d => d.items);
-  return new Set(items.filter(i => i.base && i.pct && i.kind !== 'reps_pct').map(i => i.base));
+  return new Set(items.filter(i => i.pct && grows(program, i.base) && (i.kind !== 'reps_pct' || program.sport === 'hm')).map(i => i.base));
 }

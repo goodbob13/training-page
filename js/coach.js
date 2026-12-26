@@ -1,6 +1,7 @@
 // Тренер: соединяет правила (domain.js) с дневником (store.js). Об экране ничего не знает.
 import * as d from './domain.js';
 import { sportOf, strengthLifts } from './catalog.js';
+import { homeKey } from './home.js';
 import { recover } from './recover.js';
 
 // Откуда взялся максимум
@@ -22,7 +23,7 @@ const MAIN_EXERCISES = {
 };
 
 /** Цифры для примера, пока человек ничего о себе не рассказал. */
-const SAMPLE = { squat: 100, bench: 80, deadlift: 120, ohp: 50, front_squat: 80, clean: 65, snatch: 50, pullup: 10, row: 480, run: 1650 };
+const SAMPLE = { squat: 100, bench: 80, deadlift: 120, ohp: 50, front_squat: 80, clean: 65, snatch: 50, pushup: 20, pullup: 10, dip: 12, row: 480, run: 1650 };
 
 export class Coach {
   #clock;
@@ -68,6 +69,9 @@ export class Coach {
     const { suitable } = this, choice = d.options(suitable, this.state.wishes);
     return { ...choice, matches: d.select(suitable, this.athlete, this.level, { ...choice, last: this.state.lastProgram }) };
   }
+
+  /** Домашняя программа под цель и снаряды. Уровень по анкете, если не выбран другой. */
+  homeProgram({ goal, gear, level = this.level }) { return this.catalog.get(homeKey(goal, level, gear ?? [])); }
 
   // ---------- Максимумы ----------
   /** Известные максимумы: {движение: число}. */
@@ -126,6 +130,7 @@ export class Coach {
     this.state.cycle = { id: at, program: program.key, week: 0, day: 0, start, started: at, resumed: at };
     Object.assign(this.state.cycle, { base: this.#base(), events: [] });
     this.state.wishes.sport = program.sport;
+    if (program.sport === 'hm') this.state.wishes.home = { goal: program.focus, gear: program.gear };
     this.store.save();
   }
 
@@ -146,7 +151,7 @@ export class Coach {
   /** Максимумы к указанной неделе цикла, если всё идёт по плану. */
   maxesAtWeek(program, week, fromWeek = 0) {
     const growth = (1 + d.weeklyGrowth(program, this.athlete?.age ?? 30)) ** (week - fromWeek);
-    return Object.fromEntries(Object.entries(this.shownMaxes()).map(([x, v]) => [x, d.STRENGTH.includes(x) ? v * growth : v]));
+    return Object.fromEntries(Object.entries(this.shownMaxes()).map(([x, v]) => [x, d.grows(program, x) ? v * growth : v]));
   }
 
   /** Совет после перерыва. Считаем от последней тренировки или от прошлого такого решения. */
@@ -164,7 +169,7 @@ export class Coach {
     if (plan) {
       if (plan.factor < 1) {
         for (const lift of program.maxes) {
-          const max = d.STRENGTH.includes(lift) && this.state.maxes[lift];
+          const max = d.grows(program, lift) && this.state.maxes[lift];
           if (max) this.#setMax(lift, max.value * plan.factor, PLANNED);
         }
       }
@@ -270,6 +275,7 @@ export class Coach {
     const past = this.lastPerformance(item.name, true).filter(([w]) => w !== null);
     if (!past.length) return null;
     const weight = Math.max(...past.map(([w]) => w));
+    if (item.harder) return weight; // дома гантели часто одни: прибавляем повторы, а вес человек меняет сам
     if ((item.rir ?? 0) >= 4) return d.roundTo(weight * 0.85, 1); // лёгкая неделя
     return d.nextAccessoryWeight(weight, past.filter(([w]) => w === weight).map(([, r]) => r), item, this.step);
   }
@@ -279,6 +285,23 @@ export class Coach {
     const suits = x => x[0] === name && x[3].some(([w, r]) => r !== null && (!working || w !== null)) && (!working || x[2] < 4);
     const entry = this.state.log.findLast(w => w.work.some(suits));
     return entry ? entry.work.filter(x => x[0] === name).flatMap(x => x[3]).filter(([, r]) => r !== null) : [];
+  }
+
+  /**
+   * Цель в домашнем упражнении: {reps, harder}. Каждый раз на повтор больше, а с верхней границы
+   * возвращаемся к нижней, но уже с движением потруднее. null, если его ещё не делали или неделя лёгкая.
+   */
+  aim(item) {
+    const { program, cycle } = this.current ?? {};
+    if (!item.harder || item.kind || cycle?.week === program?.weekCount - 1) return null;
+    const past = this.state.log.filter(w => sportOf(w.program) === 'hm' && w.week < program.weekCount - 1)
+      .flatMap(w => w.work.filter(x => x[0] === item.name && x[4] !== SKIPPED).map(([, , , sets, mark]) => ({ sets, held: !!(mark || w.hard) })));
+    if (!past.length) return null;
+    const [low, high] = d.repRange(item), last = past.at(-1);
+    if (d.isTimed(item) || low === high) return { reps: null, harder: past.length > 1 && !last.held };
+    const reps = past.findLast(x => x.sets.some(([, r]) => r))?.sets.map(([, r]) => r).filter(Boolean) ?? [low - 1], best = Math.min(...reps);
+    if (best >= high && !last.held) return { reps: low, harder: true };
+    return { reps: Math.min(Math.max(last.held ? best : best + 1, low), high), harder: false };
   }
 
   /** Прошлый результат такого же комплекса. */
@@ -298,8 +321,7 @@ export class Coach {
   get tests() {
     const found = new Map();
     this.current?.day.items.forEach((item, index) => {
-      if (item.kind === 'max_reps') found.set('pullup', { item, index, lift: 'pullup' });
-      else if (item.kind === 'test' && item.base) found.set(item.base, { item, index, lift: item.base });
+      if ((item.kind === 'max_reps' || item.kind === 'test') && item.base) found.set(item.base, { item, index, lift: item.base });
     });
     return [...found.values()];
   }
@@ -321,7 +343,7 @@ export class Coach {
       program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [],
       tested: [], easy: [], changes: [], weekClosed: null, cycleFinished: false,
     };
-    const work = [], scores = [], done = [];
+    const work = [], scores = [], done = [], home = program.sport === 'hm';
     day.items.forEach((item, index) => {
       const mark = marks[index] ?? 0, value = values[index] ?? {};
       if (mark) summary.missed.push(item.name);
@@ -329,7 +351,7 @@ export class Coach {
         if (mark !== SKIPPED) scores.push([d.signature(item.metcon), (value.score ?? '').slice(0, 40), mark ? 10 : effort === HARD ? 9 : effort === EASY ? 6 : null]);
         return;
       }
-      const lift = d.usesMax(item) || ['test', 'max_reps'].includes(item.kind) ? item.base || null : null;
+      const lift = d.usesMax(item) || ['test', 'max_reps', home && 'reps_pct'].includes(item.kind) ? item.base || null : null;
       const entry = this.#record(item, lift, mark, value, effort);
       work.push(entry);
       if (mark !== SKIPPED) done.push({ item, lift, mark, value, sets: entry[3] });
@@ -340,7 +362,7 @@ export class Coach {
     this.#judge(done, effort, summary);
     summary.tested = this.#applyTests(done);
     if (done.length || scores.length) {
-      this.state.log.push({ id, cycle: cycle.id, program: program.key, week: cycle.week, day: cycle.day, title: day.title, started: id, finished: id, work, scores });
+      this.state.log.push({ id, cycle: cycle.id, program: program.key, week: cycle.week, day: cycle.day, title: day.title, started: id, finished: id, work, scores, ...home && effort === HARD && { hard: true } });
     }
     this.#nextDay(program, summary);
     return summary;
@@ -354,22 +376,21 @@ export class Coach {
       if (mark === MISSED && (named || exact)) entry[3].push([named, exact]);
       return [...entry, mark];
     }
-    const assumed = this.targetReps(item) ?? (effort === EASY ? high : low), timed = d.isTimed(item);
+    const aim = this.aim(item)?.reps, timed = d.isTimed(item);
+    const assumed = this.targetReps(item) ?? (aim ? Math.min(aim + (effort === EASY ? Math.ceil((high - low) / 2) : 0), high) : effort === EASY ? high : low);
     for (let set = 1; set <= item.sets; set++) {
       const weight = named ?? d.workingWeight(item, set, this.maxes, this.step) ?? this.accessoryWeight(item);
       entry[3].push([weight, timed ? null : exact ?? (assumed || null)]);
     }
-    return exact === null && low !== high ? [...entry, 0, item.reps] : entry;
+    return exact === null && !aim && low !== high ? [...entry, 0, item.reps] : entry;
   }
 
-  /** Повторы от максимума подтягиваний. */
-  targetReps(item, maxes = this.maxes) {
-    return item.kind === 'reps_pct' && maxes.pullup ? Math.max(1, Math.round(maxes.pullup * item.pct)) : null;
-  }
+  /** Повторы от максимума подтягиваний, отжиманий или брусьев. */
+  targetReps(item, maxes = this.maxes) { return d.targetReps(item, maxes); }
 
   /** Переносит итог в состояние движений: сделано, на пределе или не хватило. Прикидки максимумов заодно уточняет. */
   #judge(done, effort, summary) {
-    const lifts = done.filter(x => x.lift && d.usesMax(x.item) && x.item.kind !== 'test');
+    const lifts = done.filter(x => x.lift && x.item.pct && x.item.kind !== 'test');
     const main = new Map(); // по одному соревновательному подходу на движение, неудачный важнее
     for (const x of lifts) if (MAIN_EXERCISES[x.lift]?.includes(x.item.name) && !main.get(x.lift)?.mark) main.set(x.lift, x);
     for (const x of main.values()) this.#calibrate(x, effort);
@@ -450,7 +471,7 @@ export class Coach {
 
   #closeWeek(program) {
     const { cycle, maxes, log } = this.state;
-    const states = Object.fromEntries(program.maxes.filter(x => d.STRENGTH.includes(x) && maxes[x]).map(x => [x, maxes[x]]));
+    const states = Object.fromEntries(program.maxes.filter(x => d.grows(program, x) && maxes[x]).map(x => [x, maxes[x]]));
     const trained = new Set(log.filter(w => w.cycle === cycle.id && w.week === cycle.week && w.started >= cycle.resumed)
       .flatMap(w => w.work.filter(x => x[4] !== SKIPPED).map(x => x[1])).filter(Boolean));
     const planned = strengthLifts(program, cycle.week);
