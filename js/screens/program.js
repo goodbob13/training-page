@@ -1,6 +1,6 @@
 // Страница программы и страница тренера. Порядок один: что делать, сам план, а подробности внизу и свёрнуты.
 import { LIMITS } from '../domain.js';
-import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, header, heaviest, linkify, maxText, more, num, prose, read, readTime, weekButtons, weeks } from '../ui.js';
+import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, header, heaviest, linkify, maxText, more, num, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
 import { sportOf } from '../catalog.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
@@ -73,7 +73,7 @@ function onBar({ app, params }, p) {
 
 function weekPlan(coach, p, number) {
   const maxes = maxesFor(coach, p, number), week = p.weeks[number];
-  return `<p class="mut">Неделя ${number + 1}. ${esc(week.phase)}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${dayTable(day, maxes, coach.step)}</div>`).join('');
+  return `<p class="mut">Неделя ${number + 1}. ${esc(week.phase)}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${warmupButton(p, number, i)}${dayTable(day, maxes, coach.step)}</div>`).join('');
 }
 
 const knownText = (coach, p) => p.maxes.map(x => [x, coach.maxInfo(x).value]).filter(([, value]) => value)

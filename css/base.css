@@ -45,6 +45,49 @@
   .show { grid-template-columns: 1.1fr 1fr; gap: 32px; }
 }
 
+/* ---------- Разминка ---------- */
+.moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; }
+.moves .card { align-items: start; }
+.moves .thumb { width: 104px; height: 104px; }
+.moves .card > span:last-child { display: grid; gap: 2px; }
+.moves em { font-style: normal; font-weight: 600; color: var(--link); }
+.moves small { line-height: 1.4; }
+.moves .why { font-weight: 600; }
+.ladder { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ladder li { display: grid; justify-items: center; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.ladder li:last-child { border-color: var(--link); }
+.ladder small { color: var(--mut); }
+
+/* ---------- Кардио ---------- */
+:root { --low: #1b8f56; --mid: #d08700; --top: #d2202f; }
+:root[data-theme=dark] { --low: #3fbf80; --mid: #f0ad2e; --top: #ff6b74; }
+.facts small { display: block; }
+.load-chart { margin: 0; max-width: 760px; }
+.load-chart svg { display: block; width: 100%; height: 120px; border-bottom: 2px solid var(--line); }
+.load-chart figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--mut); }
+.load-chart .low { fill: var(--low); }
+.load-chart .mid { fill: var(--mid); }
+.load-chart .top { fill: var(--top); }
+.parts { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; max-width: 760px; }
+.parts > li:has(.times) { padding-left: 14px; border-left: 3px solid var(--line); }
+.parts > li > div { display: grid; gap: 10px; }
+.times { display: block; margin-bottom: 6px; font: 800 22px/1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
+.part { display: grid; grid-template-columns: 12px 1fr; gap: 10px; }
+.part i { width: 12px; height: 12px; margin-top: 7px; border-radius: 3px; }
+.part b { font-weight: 600; }
+.part small { display: block; color: var(--mut); }
+.part .low { background: var(--low); }
+.part .mid { background: var(--mid); }
+.part .top { background: var(--top); }
+.terms { display: block; max-width: 760px; }
+.terms dd { margin-bottom: 14px; }
+.zones { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.zones dt { padding-left: 10px; border-left: 4px solid; font-weight: 600; }
+.zones dt.low { border-color: var(--low); }
+.zones dt.mid { border-color: var(--mid); }
+.zones dt.top { border-color: var(--top); }
+.zones dd { margin: 0; }
+
 /* ---------- Схемы упражнений ---------- */
 .fig { --body: #dbe4f0; --edge: #24364f; --far: #aebdd1; display: block; width: 100%; height: auto; }
 .fig .body, .fig .shoe, .fig .hair { stroke: var(--edge); stroke-width: 1.3; stroke-linejoin: round; }
@@ -117,3 +160,6 @@
 .fig .wood { fill: #d9a566; stroke: #24364f; stroke-width: 1; }
 .fig .wood-l { stroke: #a8743c; stroke-width: 3; }
 .fig .roll { fill: #33445e; }
+.fig .wall { fill: #c9d5e6; }
+.fig .water { fill: #9cc9ef; opacity: .55; }
+.fig .band { stroke: #0f9d58; stroke-linecap: round; stroke-linejoin: round; }

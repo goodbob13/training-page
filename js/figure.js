@@ -63,7 +63,7 @@ function frontJoints(p) {
     const at = move(move(shoulder, up - 90 * s, 18), up, -3 + (own.shrug ?? p.shrug ?? 0)), leg = move(hip, up - 90 * s, 8.5);
     return { at, leg, elbow: get('elbow'), hand: get('hand'), knee: get('knee'), foot: get('foot') };
   };
-  return { ...p, hip, shoulder, head: move(shoulder, up - (p.head ?? 0), 21), right: side(1, 'r'), left: side(-1, 'l') };
+  return { ...p, hip, shoulder, head: move(shoulder, up - (p.head ?? 0), 21), nod: p.head, right: side(1, 'r'), left: side(-1, 'l') };
 }
 export const joints = pose => pose.front ? frontJoints(pose) : sideJoints(pose);
 
@@ -172,9 +172,9 @@ function frontLimbs(j, part) {
   }).join('');
 }
 function frontHead(j) {
-  // Голова и шея наклонены вместе с корпусом
-  const s = Math.sin(rad(j.lean ?? 0)), c = Math.cos(rad(j.lean ?? 0)), turned = from => (x, y) => shift(from, x * c + y * s, y * c - x * s);
-  const at = turned(j.head), neck = turned(j.shoulder);
+  // Шея наклонена вместе с корпусом, голова ещё и сама
+  const turned = (from, angle) => (x, y) => shift(from, x * Math.cos(rad(angle)) + y * Math.sin(rad(angle)), y * Math.cos(rad(angle)) - x * Math.sin(rad(angle)));
+  const at = turned(j.head, (j.lean ?? 0) + (j.nod ?? 0)), neck = turned(j.shoulder, (j.lean ?? 0) + (j.nod ?? 0) / 3);
   return shape([neck(-6, -1), neck(-5, 12), neck(5, 12), neck(6, -1)], 'body skin')
     + shape([at(0, 12), at(7, 9), at(8.5, 1), at(5.5, -8), at(0, -10.5), at(-5.5, -8), at(-8.5, 1), at(-7, 9)], 'body skin')
     + (j.front === 'back' ? shape([at(0, 12.6), at(7.6, 9.4), at(8.8, 1), at(5, -5), at(-5, -5), at(-8.8, 1), at(-7.6, 9.4)], 'hair')
@@ -245,12 +245,14 @@ export function figure(view, t, work, label) {
 }
 
 const ease = x => x * x * (3 - 2 * x);
-/** Время в мс → фаза. В каждой фазе короткая остановка; в конце движение идёт обратно, а у view.loop начинается сначала. */
+/** Время в мс → фаза. В каждой фазе короткая остановка; в конце движение идёт обратно, а у view.loop начинается сначала.
+ *  view.cycle: последняя фаза совпадает с первой, возврат не нужен. */
 export function phaseAt(view, ms) {
   const last = view.poses.length - 1, hold = view.hold ?? 500, go = view.speed ?? 1100;
   if (!last) return 0;
   const order = view.loop ? [...view.poses.keys()] : [...view.poses.keys(), ...Array.from({ length: Math.max(0, last - 1) }, (_, i) => last - 1 - i)];
   const legs = order.map((from, i) => ({ from, to: order[(i + 1) % order.length] }));
+  if (view.cycle) legs.pop();
   let rest = ms % (legs.length * (hold + go));
   for (const { from, to } of legs) {
     if (rest < hold) return from;

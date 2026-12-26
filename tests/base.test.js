@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { figure, joints, phaseAt } from '../js/figure.js';
 import { VIEWS } from '../js/poses.js';
 import { index, search, switchLayout } from '../js/search.js';
-import { GROUPS, MUSCLES, exerciseNames, personNames } from '../js/base.js';
+import { GROUPS, MUSCLES, cardioNames, exerciseNames, personNames } from '../js/base.js';
 
 const read = name => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url)));
-const exercises = read('base-exercises'), people = read('base-people'), sports = Object.fromEntries(['pl', 'bb', 'cf'].map(x => [x, read(x)]));
-const byExercise = index(exercises, exerciseNames), byPerson = index(people, personNames);
+const exercises = read('base-exercises'), people = read('base-people'), cardios = read('base-cardio'), sports = Object.fromEntries(['pl', 'bb', 'cf'].map(x => [x, read(x)]));
+const byExercise = index(exercises, exerciseNames), byPerson = index(people, personNames), byCardio = index(cardios, cardioNames);
 const first = (entries, query) => search(entries, query).items[0]?.name;
 
 test('поиск упражнений понимает опечатки, сокращения и чужую раскладку', () => {
@@ -24,6 +24,11 @@ test('поиск упражнений понимает опечатки, сок�
 test('каждое упражнение и каждый человек находятся по своему имени', () => {
   for (const x of exercises) assert.equal(first(byExercise, x.name), x.name);
   for (const x of people) assert.equal(first(byPerson, x.name), x.name);
+});
+
+test('кардио и упражнения не путаются с людьми', () => {
+  assert.equal(first(byCardio, 'ходьба'), 'Ходьба в среднем темпе');
+  assert.equal(first(byExercise, 'разминка шеи'), 'Наклоны головы');
 });
 
 test('поиск спортсменов понимает опечатки и латиницу', () => {
