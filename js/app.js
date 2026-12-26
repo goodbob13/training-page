@@ -10,13 +10,15 @@ import { plan, today } from './screens/today.js';
 import { report, summary } from './screens/report.js';
 import { catalog } from './screens/catalog.js';
 import { author, program } from './screens/program.js';
+import { base, exercise, person } from './screens/base.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, today, recommend, setup, plan, report, summary, catalog, program, author, maxes, progress, profile };
+const SCREENS = { welcome, today, recommend, setup, plan, report, summary, catalog, program, author, base, exercise, person, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
+  ['base', 'База', '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/>'],
   ['progress', 'Прогресс', '<path d="M4 19h16M5 15l4-5 4 3 6-8"/>'],
   ['profile', 'Профиль', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
 ];
@@ -106,6 +108,7 @@ class App {
   async render({ top = false } = {}) {
     const draw = ++this.#draw, context = this.#context, screen = this.#screen;
     try {
+      await screen.ready?.(context);
       const missing = (screen.sports?.(context) ?? []).filter(sport => !this.coach.catalog.sport(sport));
       if (missing.length) await Promise.all(missing.map(sport => this.need(sport)));
     } catch (error) {
@@ -175,6 +178,7 @@ class App {
     if (name === 'back') return this.back();
     if (name === 'retry') return this.render();
     if (name === 'go') return ['plan', 'maxes'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
     return this.#screen.actions?.[name]?.(this.#context, value);
   }
 

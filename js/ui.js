@@ -213,7 +213,7 @@ function row(item, previous, first, maxes, step, known) {
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
-  return `<tr><td>${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${esc(item.name)}${tip}${tech}</td><td data-l="Подходы">${sets}</td>`
+  return `<tr><td>${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}</td><td data-l="Подходы">${sets}</td>`
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${item.rest} с</td></tr>`;
 }
 
