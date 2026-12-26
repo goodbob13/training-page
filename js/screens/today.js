@@ -1,6 +1,7 @@
 // Вкладка «Сегодня»: день перед тренировкой, план цикла и итоги.
 import { usesMax, warmupSets, workingWeight } from '../domain.js';
 import { barPanel, button, dayTable, days, esc, face, header, heaviest, lower, num, weekButtons, weeks } from '../ui.js';
+import { outcome } from './past.js';
 import { recommend } from './start.js';
 
 const share = ({ cycle, program }) => {
@@ -22,7 +23,7 @@ export const today = {
     const start = day.items.length ? button('report', '', 'Тренировка закончена', { cls: 'go' }) : button('skip', '', 'Отдых засчитан', { cls: 'go' });
     return `${header(`<div><p>${place}</p><h1 tabindex="-1">${esc(day.items.length ? day.title : 'День отдыха')}</h1></div>${progressBar(share(current))}
         ${day.items.length ? `<div id="onbar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : `<div class="hero">${face(app.festive)}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
-        ${back ? '' : start}`)}
+        ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
       ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${warmup(coach, day)}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса были на пределе. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${dayTable(day, coach.shownMaxes(), coach.step, x => coach.accessoryWeight(x))}</div></section>` : ''}
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
@@ -73,15 +74,17 @@ export const plan = {
     const { coach } = app;
     if (!coach.current) return app.redirect('today');
     const { cycle, program } = coach.current, week = params.week ??= cycle.week;
+    const past = new Map(coach.pastDays.filter(x => x.week === week && x.plan.items.length).map(x => [x.day, x]));
     const maxes = coach.maxesAtWeek(program, week, cycle.week), lifts = heaviest(program.weeks[week].days.flatMap(d => d.items), maxes, coach.step);
     return `${header(`${app.backButton()}<h1 tabindex="-1">${esc(program.title)}</h1>${weekButtons(program.weeks.length, week)}
         ${barPanel(lifts, params.lift ?? 0, coach.step, `, неделя ${week + 1}`, app.fresh(params, lifts))}`)}
       <main><section class="band"><div class="in"><h2>Неделя ${week + 1}. ${esc(program.weeks[week].phase)}</h2>
       ${week > cycle.week ? '<p>Такие веса будут, если до этой недели всё сделать по плану.</p>' : ''}
-      <div class="days">${program.weeks[week].days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}${week === cycle.week && i === cycle.day ? ' <span class="now">сейчас</span>' : ''}</h3>${dayTable(day, maxes, coach.step)}</div>`).join('')}</div></div></section></main>`;
+      <div class="days">${program.weeks[week].days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}${week === cycle.week && i === cycle.day ? ' <span class="now">сейчас</span>' : ''}</h3>${past.has(i) ? `<p>${outcome(past.get(i))}. ${button('fix', past.get(i).id, 'Исправить', { cls: 'plain' })}</p>` : ''}${dayTable(day, maxes, coach.step)}</div>`).join('')}</div></div></section></main>`;
   },
 
   actions: {
+    fix: ({ app }, id) => app.push('report', { edit: +id }),
     week: ({ app, params }, n) => { params.week = +n; app.render(); },
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
   },
