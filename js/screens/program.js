@@ -13,9 +13,9 @@ export const program = {
 
   render(context) {
     const { app, params } = context, { coach } = app, p = coach.catalog.get(params.key), data = coach.catalog.sport(p.sport);
-    const mine = coach.state.cycle?.program === p.key;
+    const mine = coach.state.cycle?.program === p.key, authors = authorsOf(data, p);
     params.week ??= mine ? coach.state.cycle.week : 0;
-    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p></div>
+    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p>${authors.length ? `<p class="by">По мотивам: ${authors.map(c => button('who', c.id, esc(c.name), { cls: 'plain' })).join(', ')}</p>` : ''}</div>
         <div class="tiles small">${[[p.dpw, days(p.dpw).split('\u00a0')[1] + ' в неделю'], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), 'минут']]
     .map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, 'Выбрать эту программу', { cls: 'go' })}`)}
@@ -31,6 +31,7 @@ export const program = {
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
     take: ({ app }, key) => app.coach.state.user ? app.push('setup', { key }) : (app.toast('Сначала пять коротких вопросов'), app.open('welcome')),
     author: ({ app, params }, id) => app.push('author', { sport: sportOf(params.key), id }),
+    who: ({ app, params }, id) => app.push('person', { ref: `${sportOf(params.key)}:${id}` }),
   },
 
   on: {
@@ -47,6 +48,8 @@ export const program = {
     },
   },
 };
+
+const authorsOf = (data, p) => data.coaches.filter(c => c.progs.includes(p.key));
 
 function howTo(p) {
   const steps = [p.about, p.schedule && `Расписание: ${p.schedule}.`,
@@ -94,7 +97,7 @@ const sources = items => list(items.map(([title, url]) => `[${title}](${url})`))
 const cards = items => `<div class="cx">${items.map(([title, text]) => `<div>${title ? `<h3>${esc(title)}</h3>` : ''}${prose(text)}</div>`).join('')}</div>`;
 
 function details(data, p) {
-  const most = Math.max(...p.vol.map(v => v[1])), authors = data.coaches.filter(c => c.progs.includes(p.key));
+  const most = Math.max(...p.vol.map(v => v[1])), authors = authorsOf(data, p);
   const parts = [
     p.cards.length && ['Особенности программы', cards(p.cards)],
     data.versions && ['Три версии комплекса', versions(data)],
@@ -122,12 +125,15 @@ export const author = {
   render({ app, params }) {
     const data = app.coach.catalog.sport(params.sport), who = data.coaches.find(c => c.id === params.id);
     const programs = who.progs.map(key => data.byKey.get(key));
-    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(who.name)}</h1>${who.who ? `<p>${esc(who.who)}</p>` : ''}</div>`)}<main>
+    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(who.name)}</h1>${who.who ? `<p>${esc(who.who)}</p>` : ''}<p>${button('who', who.id, 'Кто это', { cls: 'plain' })}</p></div>`)}<main>
       <section class="band"><div class="in"><h2>${programs.length > 1 ? 'Программы' : 'Программа'}</h2>
         <div class="pick">${programs.map(p => button('program', p.key, `<b>${esc(p.title)}</b><small>${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, уровень ${LEVEL_SHORT[p.level]}</small>`)).join('')}</div></div></section>
       <section class="band soft"><div class="in"><h2>Чем интересен</h2>${cards(who.cards.slice(0, 2))}
         ${who.cards.length > 2 ? more('Исследования и что изменили мы', cards(who.cards.slice(2))) : ''}${more('Источники', sources(who.src))}</div></section></main>`;
   },
 
-  actions: { program: ({ app }, key) => app.push('program', { key }) },
+  actions: {
+    program: ({ app }, key) => app.push('program', { key }),
+    who: ({ app, params }, id) => app.push('person', { ref: `${params.sport}:${id}` }),
+  },
 };

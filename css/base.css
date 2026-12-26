@@ -1,0 +1,119 @@
+/* Вкладка «База»: поиск, карточки, схемы упражнений. */
+.find { display: grid; grid-template-columns: 1fr auto; gap: 8px; max-width: 640px; }
+.find:has(.gone) { grid-template-columns: 1fr; }
+.find .gone { display: none; }
+#query::-webkit-search-cancel-button { display: none; }
+.found { display: grid; gap: 20px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; }
+.cards.tiled { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.card { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; width: 100%; padding: 8px 12px 8px 8px; border-radius: 10px; }
+.card b, .phases small { overflow-wrap: anywhere; }
+.card b { font-weight: 600; }
+.card small { color: var(--mut); opacity: 1; }
+.thumb { display: block; width: 76px; height: 76px; padding: 4px; border-radius: 8px; background: var(--stage); }
+.thumb .fig { width: 100%; height: 100%; }
+.tiled .card { grid-template-columns: 1fr; padding: 8px; align-content: start; }
+.tiled .thumb { width: 100%; height: 104px; }
+.disc { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; color: #fff; font: 800 22px/1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; letter-spacing: .02em;
+  background: var(--plate); box-shadow: inset 0 0 0 2px #ffffff59, inset 0 0 0 6px var(--plate), inset 0 0 0 7.5px #ffffff73; }
+.disc.big { width: 88px; height: 88px; font-size: 34px; border: 3px solid #fff; }
+.disc.pl { --plate: #d2202f; }
+.disc.bb { --plate: #0a1f44; }
+.disc.cf { --plate: #0f7a43; }
+.name { font: inherit; min-height: 0; padding: 2px 0; text-align: left; }
+.by .plain, .cx .plain { min-height: 32px; }
+
+:root { --stage: #eaf1fb; }
+:root[data-theme=dark] { --stage: #c3d0e2; }
+.show { grid-template-columns: minmax(0, 1fr); }
+.stage { background: var(--stage); border-radius: 12px; padding: 12px; display: grid; place-items: center; }
+.stage .fig { max-height: min(46vh, 420px); }
+.side { display: grid; gap: 12px; align-content: start; }
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.phases button { display: grid; gap: 6px; align-content: start; justify-items: center; text-align: center; padding: 6px; }
+.phases .thumb { width: 100%; height: 92px; }
+.key { display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: baseline; }
+.key i { width: 16px; height: 16px; border-radius: 4px; transform: translateY(2px); }
+.k1 { background: #e02536; }
+.k2 { background: #ff9d92; }
+.steps li::marker { font-weight: 700; color: var(--link); }
+.errors { list-style: none; padding: 0; }
+.errors li { position: relative; padding-left: 30px; }
+.errors li::before, .errors li::after { content: ''; position: absolute; left: 2px; top: 11px; width: 16px; height: 3px; border-radius: 2px; background: var(--red); transform: rotate(45deg); }
+.errors li::after { transform: rotate(-45deg); }
+@media (min-width: 900px) {
+  .show { grid-template-columns: 1.1fr 1fr; gap: 32px; }
+}
+
+/* ---------- Схемы упражнений ---------- */
+.fig { --body: #dbe4f0; --edge: #24364f; --far: #aebdd1; display: block; width: 100%; height: auto; }
+.fig .body, .fig .shoe, .fig .hair { stroke: var(--edge); stroke-width: 1.3; stroke-linejoin: round; }
+.fig .body { fill: var(--body); }
+.fig .skin { fill: #f0d3bd; }
+.fig .hair { fill: #6b4327; }
+.fig .shoe { fill: #0b4fb0; }
+.fig .m { fill: none; stroke: #24364f45; stroke-width: .8; }
+.fig .far.body { fill: var(--far); }
+.fig .far.skin { fill: #d2b39d; }
+.fig .far.shoe { fill: #093e8a; }
+.fig .steel { stroke: #7d8a9c; stroke-linecap: round; stroke-linejoin: round; }
+.fig .steel-f { fill: #7d8a9c; }
+.fig .pad { stroke: #33445e; stroke-linecap: round; }
+.fig .cable { stroke: #33445e; }
+.fig .path { stroke: #0b4fb0; stroke-dasharray: 3 3; }
+.fig .floor { stroke: #9fb0c6; }
+.fig .disc { stroke: #10203a; stroke-width: 1; }
+.fig .red { fill: #ffc400; }
+.fig .blue { fill: #0b4fb0; }
+.fig .disc-l { stroke: #0b4fb0; }
+.fig .ring { fill: none; stroke: #10203a40; stroke-width: 1.4; }
+.fig .kb { stroke: #10203a; stroke-width: 3; }
+.fig .hub { fill: #eef2f7; stroke: #10203a; stroke-width: 1; }
+.fig .sack { stroke: #a8794a; stroke-linecap: round; }
+.main-quads .quads { fill: #e02536; }
+.help-quads .quads { fill: #ff9d92; }
+.main-hams .hams { fill: #e02536; }
+.help-hams .hams { fill: #ff9d92; }
+.main-glutes .glutes { fill: #e02536; }
+.help-glutes .glutes { fill: #ff9d92; }
+.main-calves .calves { fill: #e02536; }
+.help-calves .calves { fill: #ff9d92; }
+.main-shins .shins { fill: #e02536; }
+.help-shins .shins { fill: #ff9d92; }
+.main-abs .abs { fill: #e02536; }
+.help-abs .abs { fill: #ff9d92; }
+.main-obliques .obliques { fill: #e02536; }
+.help-obliques .obliques { fill: #ff9d92; }
+.main-lowback .lowback { fill: #e02536; }
+.help-lowback .lowback { fill: #ff9d92; }
+.main-lats .lats { fill: #e02536; }
+.help-lats .lats { fill: #ff9d92; }
+.main-upperback .upperback { fill: #e02536; }
+.help-upperback .upperback { fill: #ff9d92; }
+.main-traps .traps { fill: #e02536; }
+.help-traps .traps { fill: #ff9d92; }
+.main-chest .chest { fill: #e02536; }
+.help-chest .chest { fill: #ff9d92; }
+.main-frontdelt .frontdelt { fill: #e02536; }
+.help-frontdelt .frontdelt { fill: #ff9d92; }
+.main-sidedelt .sidedelt { fill: #e02536; }
+.help-sidedelt .sidedelt { fill: #ff9d92; }
+.main-reardelt .reardelt { fill: #e02536; }
+.help-reardelt .reardelt { fill: #ff9d92; }
+.main-biceps .biceps { fill: #e02536; }
+.help-biceps .biceps { fill: #ff9d92; }
+.main-triceps .triceps { fill: #e02536; }
+.help-triceps .triceps { fill: #ff9d92; }
+.main-forearms .forearms { fill: #e02536; }
+.help-forearms .forearms { fill: #ff9d92; }
+.main-adductors .adductors { fill: #e02536; }
+.help-adductors .adductors { fill: #ff9d92; }
+.fig .santa { display: none; stroke: var(--edge); stroke-width: 1.1; stroke-linejoin: round; }
+.festive .fig .santa { display: inline; }
+.fig .santa.white { fill: #fff; }
+.fig .santa.red { fill: #dc2435; }
+.festive .fig .shoe { fill: #3a4d70; }
+.festive .fig circle.skin { fill: #fff; }
+.fig .wood { fill: #d9a566; stroke: #24364f; stroke-width: 1; }
+.fig .wood-l { stroke: #a8743c; stroke-width: 3; }
+.fig .roll { fill: #33445e; }
