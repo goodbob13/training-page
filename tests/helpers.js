@@ -4,8 +4,9 @@ import { Coach } from '../js/coach.js';
 import { emptyState } from '../js/store.js';
 
 export const catalog = new Catalog();
-for (const sport of ['bb', 'pl', 'cf']) catalog.add(sport, JSON.parse(readFileSync(new URL(`../data/${sport}.json`, import.meta.url))));
+for (const sport of ['bb', 'pl', 'cf', 'hm']) catalog.add(sport, JSON.parse(readFileSync(new URL(`../data/${sport}.json`, import.meta.url))));
 export const programs = ['pl', 'cf', 'bb'].flatMap(sport => catalog.sport(sport).programs);
+export const homePrograms = catalog.sport('hm').programs;
 
 /** Тренер с дневником в памяти и часами, которые можно переводить. */
 export function newCoach(user = {}) {

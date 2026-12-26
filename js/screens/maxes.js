@@ -1,6 +1,6 @@
 // Максимумы: ввод подхода, пересчёт в разовый и штанга, которая собирается на глазах.
 import { BENCHMARKS, LIMITS, MAX_REPS, STRENGTH, repMax, roundTo, usesMax, workingWeight } from '../domain.js';
-import { LIFT, SOURCE, barbell, button, clock, esc, half, header, isStrength, kg, maxText, num, platesText, read, readTime } from '../ui.js';
+import { LIFT, SOURCE, barbell, button, clock, esc, half, header, isReps, isStrength, kg, maxText, num, platesText, read, readTime } from '../ui.js';
 import { ESTIMATED, DERIVED } from '../coach.js';
 
 const isTime = lift => lift === 'row' || lift === 'run';
@@ -24,7 +24,7 @@ function onBar({ app, params }) {
   return `<div class="load"><span class="big">${kg(half(value))}</span><span>${LIFT[lift]}, на один раз</span></div>${barbell(weight, step, put)}<p><small>${platesText(weight, step)}</small></p>`;
 }
 
-/** Поля для каждого движения: вес и повторы, время или число подтягиваний. */
+/** Поля для каждого движения: вес и повторы, время или только повторы. */
 export function liftFields({ app, params }, lifts) {
   params.drafts ??= {};
   return `<div class="lifts">${lifts.map(lift => {
@@ -32,7 +32,7 @@ export function liftFields({ app, params }, lifts) {
     const guess = !value || source === ESTIMATED || source === DERIVED || source === 'sample';
     const field = (part, label, current, mode) => `<label>${label}<input id="${lift}-${part}" data-lift="${lift}" data-part="${part}" inputmode="${mode}" autocomplete="off" value="${esc(saved[part] ?? (guess ? '' : current))}" placeholder="${guess && value ? esc(current) : ''}"></label>`;
     const fields = isTime(lift) ? field('w', 'Лучшее время, мин:с', value ? clock(value) : '', 'text')
-      : lift === 'pullup' ? field('w', 'Строгих повторов за подход', value ? Math.round(value) : '', 'numeric')
+      : isReps(lift) ? field('w', 'Строгих повторов за подход', value ? Math.round(value) : '', 'numeric')
         : `<div class="two">${field('w', 'Вес, кг', num(half(value)), 'decimal')}<span>×</span>${field('r', 'Повторы', 1, 'numeric')}</div>`;
     return `<div class="lift${lift === params.lift ? ' on' : ''}" data-box="${lift}"><h3>${LIFT[lift]}</h3>${fields}<small class="mut" id="${lift}-out">${result(app, params, lift)}</small></div>`;
   }).join('')}</div>`;
@@ -48,7 +48,7 @@ function result(app, params, lift) {
 
 function mistake(lift) {
   if (isTime(lift)) return lift === 'row' ? 'Нужно время, например 8:15' : 'Нужно время, например 27:30';
-  if (lift === 'pullup') return 'Нужно число повторов от 1 до 100';
+  if (isReps(lift)) return `Нужно число повторов от ${LIMITS[lift].join(' до ')}`;
   return `Нужен вес от ${LIMITS.max[0]} до ${LIMITS.max[1]} кг и до ${MAX_REPS} повторов`;
 }
 

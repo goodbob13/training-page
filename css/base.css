@@ -20,6 +20,7 @@
 .disc.pl { --plate: #d2202f; }
 .disc.bb { --plate: #0a1f44; }
 .disc.cf { --plate: #0f7a43; }
+.disc.hm { --plate: #8a4b00; }
 .name { font: inherit; min-height: 0; padding: 2px 0; text-align: left; }
 .by .plain, .cx .plain { min-height: 32px; }
 
@@ -163,3 +164,6 @@
 .fig .wall { fill: #c9d5e6; }
 .fig .water { fill: #9cc9ef; opacity: .55; }
 .fig .band { stroke: #0f9d58; stroke-linecap: round; stroke-linejoin: round; }
+.fig .sofa { fill: #7d93b5; stroke: #24364f; stroke-width: 1; }
+.fig .book { fill: #e02536; stroke: #24364f; stroke-width: 1; }
+.fig .cloth { stroke: #e8a33d; stroke-linecap: round; }

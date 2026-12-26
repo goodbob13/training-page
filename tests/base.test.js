@@ -5,10 +5,12 @@ import { readFileSync } from 'node:fs';
 import { figure, joints, phaseAt } from '../js/figure.js';
 import { VIEWS } from '../js/poses.js';
 import { index, search, switchLayout } from '../js/search.js';
+import { buildHome } from '../js/home.js';
 import { GROUPS, MUSCLES, cardioNames, exerciseNames, personNames } from '../js/base.js';
 
 const read = name => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url)));
-const exercises = read('base-exercises'), people = read('base-people'), cardios = read('base-cardio'), sports = Object.fromEntries(['pl', 'bb', 'cf'].map(x => [x, read(x)]));
+const exercises = read('base-exercises'), people = read('base-people'), cardios = read('base-cardio'), home = buildHome(read('hm'));
+const sports = { ...Object.fromEntries(['pl', 'bb', 'cf'].map(x => [x, read(x)])), hm: home };
 const byExercise = index(exercises, exerciseNames), byPerson = index(people, personNames), byCardio = index(cardios, cardioNames);
 const first = (entries, query) => search(entries, query).items[0]?.name;
 
@@ -49,6 +51,8 @@ test('бессмыслица ничего не находит, признак о
 test('у каждого упражнения из программ есть карточка', () => {
   const known = new Set(exercises.flatMap(x => x.plan));
   for (const [sport, data] of Object.entries(sports)) for (const [name] of data.ex) if (name !== 'Комплекс') assert.ok(known.has(name), `${sport}: ${name}`);
+  const texts = JSON.stringify(home.programs.map(p => p.weeks));
+  for (const [, name] of texts.matchAll(/\{@([^}]+)\}/g)) assert.ok(known.has(name), name);
 });
 
 test('упражнения заполнены и ссылаются только на то, что есть', () => {

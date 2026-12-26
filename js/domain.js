@@ -3,8 +3,9 @@
 
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
 export const STRENGTH = ['squat', 'bench', 'deadlift', 'ohp', 'front_squat', 'clean', 'snatch'];
-export const BENCHMARKS = ['pullup', 'row', 'run'];
-export const LIMITS = { age: [5, 100], weight: [15, 250], max: [10, 600], pullup: [1, 100], row: [300, 1200], run: [780, 4500] };
+export const REP_LIFTS = ['pushup', 'pullup', 'dip']; // максимум в повторах
+export const BENCHMARKS = [...REP_LIFTS, 'row', 'run'];
+export const LIMITS = { age: [5, 100], weight: [15, 250], max: [10, 600], pushup: [1, 200], pullup: [1, 100], dip: [1, 200], row: [300, 1200], run: [780, 4500] };
 export const BAR = 20;
 export const MAX_REPS = 12; // дальше формула Эпли заметно ошибается
 const DAY = 864e5;
@@ -122,6 +123,9 @@ export function workingWeight(item, setNo, maxes, step) {
   return roundTo(maxes[item.base] * setPct(item, setNo), step);
 }
 
+/** Сколько повторов сделать, если они считаются от максимума повторов. null, если максимум неизвестен. */
+export const targetReps = (item, maxes) => item.kind === 'reps_pct' && maxes[item.base] ? Math.max(1, Math.round(maxes[item.base] * item.pct)) : null;
+
 // ---------- Упражнение ----------
 export const isTimed = item => /\d\s*(с|секунд[а-яё]*|м|метров|минут[а-яё]*)(\s|$)/.test(item.reps);
 export const hasPlus = item => item.reps.includes('+');
@@ -152,6 +156,9 @@ export function hash(text) {
 }
 
 // ---------- Саморасчёт цикла ----------
+/** Растёт ли максимум движения по правилам цикла. Повторы растут только в домашних программах: там они вместо веса. */
+export const grows = (program, lift) => STRENGTH.includes(lift) || (program.sport === 'hm' && REP_LIFTS.includes(lift));
+
 export const DONE = 0, HOLD = 1, MISSED = 2; // чем больше, тем хуже прошла неделя
 
 /** Недельная прибавка. С 60 лет вдвое меньше: на восстановление нужно больше времени. */
@@ -185,11 +192,12 @@ export function closeWeek(states, growth, trained, planned) {
 /** Повторы вышли, но запаса не осталось там, где он должен был быть. */
 export function judgeEffort(item, reserve) {
   if (hasPlus(item) || item.kind === 'test') return DONE;
+  if (item.kind === 'reps_pct') return reserve === 0 ? HOLD : DONE;
   return reserve === 0 && reserveAt(item.pct, repRange(item)[0]) >= 1.5 ? HOLD : DONE;
 }
 
 /** Запас намного больше расчётного: максимум, скорее всего, занижен. */
-export const feelsEasy = (item, reserve) => reserve >= 4 && reserveAt(item.pct, repRange(item)[0]) <= 2;
+export const feelsEasy = (item, reserve) => reserve >= 4 && (item.kind === 'reps_pct' ? item.pct >= 0.7 : reserveAt(item.pct, repRange(item)[0]) <= 2);
 
 /** Уточняет прикидку максимума по рабочему подходу, не больше чем на 15% за раз. */
 export function calibrate(estimate, weight, reps, reserve) {

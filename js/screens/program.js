@@ -1,10 +1,10 @@
 // Страница программы и страница тренера. Порядок один: что делать, сам план, а подробности внизу и свёрнуты.
 import { LIMITS } from '../domain.js';
-import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, header, heaviest, linkify, maxText, more, num, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
-import { sportOf } from '../catalog.js';
+import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, more, num, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
+import { authorsOf, sportOf } from '../catalog.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
-  clean: 'Взятие, кг', snatch: 'Рывок, кг', pullup: 'Подтягивания, раз', row: '2 км гребли, мин:с', run: '5 км бега, мин:с' };
+  clean: 'Взятие, кг', snatch: 'Рывок, кг', pushup: 'Отжимания, раз', pullup: 'Подтягивания, раз', dip: 'Брусья, раз', row: '2 км гребли, мин:с', run: '5 км бега, мин:с' };
 const isTime = lift => lift === 'row' || lift === 'run';
 
 export const program = {
@@ -49,10 +49,10 @@ export const program = {
   },
 };
 
-const authorsOf = (data, p) => data.coaches.filter(c => c.progs.includes(p.key));
-
 function howTo(p) {
-  const steps = [p.about, p.schedule && `Расписание: ${p.schedule}.`,
+  const steps = p.sport === 'hm' ? [p.about, `Расписание: ${p.schedule}.`, p.maxes.length ? 'Повторы в основных движениях уже посчитаны от твоих максимумов.' : '',
+    'Буквы А1 и А2 это пара: сделай первое упражнение, коротко отдохни и сразу второе.', '«Запас 2» значит: остановись, когда смог бы сделать ещё 2 чистых повтора.',
+    'После тренировки отметь, удалось ли выполнить план. В следующий раз я прибавлю повтор, а на верхней границе подскажу, как усложнить движение.'] : [p.about, p.schedule && `Расписание: ${p.schedule}.`,
     p.maxes.length ? 'Веса на штанге уже посчитаны от твоих максимумов.' : '',
     '«Запас 2» значит: бери такой вес, с которым ты сделал бы ещё 2 повтора.',
     'После тренировки отметь, удалось ли выполнить план. По ответам я пересчитаю веса следующей недели.'];
@@ -77,17 +77,17 @@ function weekPlan(coach, p, number) {
 }
 
 const knownText = (coach, p) => p.maxes.map(x => [x, coach.maxInfo(x).value]).filter(([, value]) => value)
-  .map(([x, value]) => `${LIFT[x].toLowerCase()} ${maxText(x, value)}`).join(', ');
+  .map(([x, value]) => `${LIFT[x].toLowerCase()} ${maxText(x, value)}`).join(', ') || 'пока не введены';
 
 function maxFields(coach, p) {
   if (!p.maxes.length) return '';
   const field = lift => {
     const known = coach.state.maxes[lift], { value } = coach.maxInfo(lift);
-    const text = !value ? '' : isTime(lift) ? clock(value) : num(Math.round(value * 2) / 2);
+    const text = !value ? '' : isTime(lift) ? clock(value) : num(isReps(lift) ? Math.round(value) : half(value));
     const mine = known && !['estimated', 'derived'].includes(known.source);
     return `<label>${FIELD[lift]}<input data-max="${lift}" inputmode="${isTime(lift) ? 'text' : 'decimal'}" autocomplete="off" value="${mine ? text : ''}" placeholder="${text ? `≈ ${text}` : ''}"></label>`;
   };
-  return `<details class="more" data-open="maxes"><summary><span>Веса посчитаны от максимумов: <span id="known">${esc(knownText(coach, p))}</span>. Изменить</span></summary>
+  return `<details class="more" data-open="maxes"><summary><span>${p.sport === 'hm' ? 'Повторы' : 'Веса'} посчитаны от максимумов: <span id="known">${esc(knownText(coach, p))}</span>. Изменить</span></summary>
     <div class="inside"><div class="fields">${p.maxes.map(field).join('')}</div></div></details>`;
 }
 

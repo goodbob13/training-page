@@ -2,6 +2,7 @@
 import { LEVELS, LIMITS } from '../domain.js';
 import { LEVEL_SHORT, SPORT, barbell, button, days, esc, face, facet, header, kg, plural, read, sportButtons, weeks } from '../ui.js';
 import { dayChoices, goalChoices, programButton } from './catalog.js';
+import { homeActions, homePick, homeSetup } from './home.js';
 import { commitLifts, liftEvents, liftFields, liftHeader } from './maxes.js';
 
 const MONTH = 30.44 * 864e5;
@@ -68,6 +69,7 @@ export const recommend = {
 
   render({ app, params }) {
     const { coach } = app, { sport } = coach.state.wishes, { level, athlete } = coach;
+    if (sport === 'hm') return homePick({ app, params });
     const { matches: [best, ...others], focus, days: wanted, focuses, dayCounts } = coach.recommend(), p = best.program;
     const who = `${athlete.sex === 'male' ? 'мужчина' : 'женщина'}, ${plural(athlete.age, 'год', 'года', 'лет')}, ${kg(athlete.weight)}, уровень ${LEVEL_SHORT[level]}`;
     const shown = params.more ? others : others.slice(0, 4);
@@ -87,6 +89,7 @@ export const recommend = {
   },
 
   actions: {
+    ...homeActions,
     choose: ({ app }, key) => app.push('setup', { key }),
     details: ({ app }, key) => app.push('program', { key }),
     more: ({ app, params }) => { params.more = true; app.render(); },
@@ -98,9 +101,10 @@ export const recommend = {
 
 /** Новое пожелание. Число дней, под которое у новой цели нет программ, забываем. */
 async function wish({ app, params }, fields) {
-  params.more = false;
+  Object.assign(params, { more: false, homeStep: null });
   app.coach.saveWishes(fields);
   await app.need(app.coach.state.wishes.sport);
+  if (app.coach.state.wishes.sport === 'hm') return app.render({ top: true });
   const { focus, days: wanted } = app.coach.recommend();
   app.coach.saveWishes({ focus, days: wanted });
   return app.render();
@@ -116,7 +120,7 @@ export const setup = {
     return `${liftHeader({ app, params }, lifts, lifts.length ? 'Введи свои максимумы' : 'Максимумы здесь не нужны', esc(program.title))}
       <main><section class="band"><div class="in">
       ${low ? `<p class="note">По весу тела, стажу и максимумам тебе ближе уровень «${LEVEL_SHORT[level]}», а программа рассчитана на уровень «${LEVEL_SHORT[program.level]}». Начать можно, но на ступень ниже прогресс, скорее всего, пойдёт быстрее.</p>` : ''}
-      ${lifts.length ? `<p>От них считаются все веса цикла. Не знаешь какой-то максимум? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.${coach.athlete.minor ? ' Тебе нет 18: вместо разового максимума лучше ввести чистый подход на 3–8 повторов.' : ''}</p>
+      ${program.sport === 'hm' ? homeSetup(lifts, () => liftFields({ app, params }, lifts)) : lifts.length ? `<p>От них считаются все веса цикла. Не знаешь какой-то максимум? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.${coach.athlete.minor ? ' Тебе нет 18: вместо разового максимума лучше ввести чистый подход на 3–8 повторов.' : ''}</p>
         ${liftFields({ app, params }, lifts)}` : '<p>Рабочий вес подбираешь по запасу повторов. Я запомню его и подскажу, когда прибавить.</p>'}
       ${button('start', '', 'Начать цикл', { cls: 'go' })}</div></section></main>`;
   },

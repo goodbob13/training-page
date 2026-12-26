@@ -24,7 +24,7 @@ export const today = {
         ${day.items.length ? `<div id="onbar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : `<div class="hero">${face(app.festive)}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
         ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
-      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${warmupButton(program, cycle.week, cycle.day)}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса были на пределе. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${dayTable(day, coach.shownMaxes(), coach.step, x => coach.accessoryWeight(x))}</div></section>` : ''}
+      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${warmupButton(program, cycle.week, cycle.day)}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса были на пределе. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${dayTable(day, coach.shownMaxes(), coach.step, coach)}</div></section>` : ''}
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
         <p>${esc(program.goal)}. ${weeks(program.weeks.length)}, ${days(program.dpw)} в неделю.</p>
         <div class="row">${button('go', 'plan', 'Весь план')}${button('details', program.key, 'О программе')}

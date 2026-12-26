@@ -1,6 +1,6 @@
 // Вкладка «База»: поиск по упражнениям и людям, карточка упражнения со схемой и карточка спортсмена или тренера. Кардио в cardio.js.
 import { GROUPS, MUSCLES, cardios, exerciseOf, exercises, people, personOf } from '../base.js';
-import { sportOf } from '../catalog.js';
+import { authorsOf, sportOf } from '../catalog.js';
 import { figure } from '../figure.js';
 import { VIEWS } from '../poses.js';
 import { cardioButton, cardioList } from './cardio.js';
@@ -16,7 +16,7 @@ const view = { kind: 'exercises', query: '', group: null, sport: null, all: fals
 // ---------- Кирпичики ----------
 const disc = (x, cls = '') => `<span class="disc ${x.sports[0]} ${cls}" aria-hidden="true">${esc(x.name.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`;
 const role = x => x.role.map(r => r === 'coach' ? 'тренер' : x.woman ? 'спортсменка' : 'спортсмен').join(' и ');
-const sportsOf = x => x.sports.map(s => SPORT[s][0].toLowerCase()).join(', ');
+const sportsOf = x => x.sports.map(s => SPORT[s][2] ?? SPORT[s][0].toLowerCase()).join(', ');
 const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.name)}</b><small>${esc(role(x))}, ${sportsOf(x)}</small></span>`, { cls: 'card' });
 
 // ---------- Поиск ----------
@@ -104,7 +104,7 @@ const group = () => [GROUPS[view.group], `<div>${button('group', '', 'Все г�
 function everyone({ app }) {
   const own = people.items.filter(x => x.sports.includes(view.sport)), lead = x => x.refs.length ? x.role.length : 0; // сначала те, кого знают по рекордам и титулам
   const athletes = own.filter(x => x.role.includes('athlete')).sort((a, b) => lead(a) - lead(b)), coaches = own.filter(x => !x.role.includes('athlete'));
-  return ['Кто стоит за программами', `${mine(app)}<div class="three" role="group" aria-label="Направление">${Object.entries(SPORT).map(([key, [name]]) => button('sport', key, name, { pressed: key === view.sport })).join('')}</div>
+  return ['Кто стоит за программами', `${mine(app)}<div class="three sports" role="group" aria-label="Направление">${Object.entries(SPORT).map(([key, [name]]) => button('sport', key, name, { pressed: key === view.sport })).join('')}</div>
     <h3>Спортсмены</h3>${list(athletes, personButton)}<h3>Тренеры</h3>${list(coaches, personButton)}`];
 }
 
@@ -112,7 +112,7 @@ function everyone({ app }) {
 function mine({ coach }) {
   const key = coach.state.cycle?.program, data = key && coach.catalog.sport(sportOf(key));
   if (!data) return '';
-  const own = data.coaches.filter(c => c.progs.includes(key)).map(c => personOf(`${sportOf(key)}:${c.id}`)).filter(Boolean);
+  const own = authorsOf(data, data.byKey.get(key)).map(c => personOf(`${sportOf(key)}:${c.id}`)).filter(Boolean);
   return `<div class="note"><p>Твоя программа сейчас: «${esc(data.byKey.get(key).title)}». ${own.length ? 'Она составлена по мотивам:' : 'Она составлена по исследованиям и общим принципам, без одного автора.'}</p>${own.length ? list(own, personButton) : ''}</div>`;
 }
 

@@ -1,5 +1,7 @@
 // Вкладка «Программы»: направление, фильтры и список. Сама программа открывается отдельной страницей.
 import { LEVELS, options } from '../domain.js';
+import { authorsOf } from '../catalog.js';
+import { homeActions, homeFilter } from './home.js';
 import { FOCUS, LEVEL, button, days, esc, facet, header, sportButtons, weeks } from '../ui.js';
 
 const SHOWN = 12;
@@ -7,7 +9,7 @@ const SHOWN = 12;
 const views = {};
 
 export const programButton = (p, data, action = 'program') => {
-  const author = data?.coaches.find(c => c.progs.includes(p.key) && p.coach);
+  const author = p.coach && data && authorsOf(data, p)[0];
   return button(action, p.key, `<b>${esc(p.title)}</b><small>${days(p.dpw)} в неделю, ${weeks(p.weekCount)}${author && !p.title.includes(author.name) ? `. ${esc(author.name)}` : ''}</small>`);
 };
 export const goalChoices = (sport, focuses) => Object.entries(FOCUS[sport]).filter(([key]) => focuses.includes(key));
@@ -23,10 +25,11 @@ export const catalog = {
     const view = views[sport] ??= { by: 'goal', level: coach.state.user ? coach.level : 'beginner', focus: null, days: null, all: false };
     return `${header(`<h1 tabindex="-1">Программы</h1>${sportButtons('sport', sport)}`)}<main><section class="band"><div class="in">
       <div class="pair" role="group" aria-label="Как искать">${button('by', 'goal', 'По цели', { pressed: view.by === 'goal' })}${button('by', 'coach', 'По тренеру', { pressed: view.by === 'coach' })}</div>
-      ${view.by === 'goal' ? byGoal(data, sport, view) : byCoach(data)}</div></section></main>`;
+      ${view.by === 'coach' ? byCoach(data) : sport === 'hm' ? homeFilter(coach, view) : byGoal(data, sport, view)}</div></section></main>`;
   },
 
   actions: {
+    ...homeActions,
     sport: ({ app, params }, sport) => { params.sport = sport; return app.render(); },
     by: (context, by) => change(context, { by }),
     level: (context, level) => change(context, { level, all: false }),

@@ -4,7 +4,7 @@ import { sportOf } from '../catalog.js';
 import { LIMITS, isTimed, repRange, usesMax, workingWeight } from '../domain.js';
 import { outcome } from './past.js';
 import { EASY, HARD, MISSED, SKIPPED } from '../coach.js';
-import { LIFT, button, dayName, esc, face, header, kg, lower, maxText, more, num, plural, read } from '../ui.js';
+import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, more, num, plural, read } from '../ui.js';
 
 const EFFORT = [[EASY, 'Легко'], ['', 'Нормально'], [HARD, 'На пределе']];
 
@@ -82,7 +82,7 @@ function listView({ app, params }, day) {
     const mark = params.marks[i];
     return `<div class="check${mark ? ' on' : ''}">${button('mark', i, `<b>${esc(item.metcon ? `Комплекс. ${item.metcon.label}` : item.name)}</b><small>${planText(item, coach)}</small>`, { pressed: !!mark })}
       ${mark ? `<div class="pair">${button('kind', `${i}:${MISSED}`, item.metcon ? 'Не до конца' : 'Меньше повторов или веса', { pressed: mark === MISSED })}${button('kind', `${i}:${SKIPPED}`, 'Пропущено', { pressed: mark === SKIPPED })}</div>
-        ${mark === MISSED && !item.metcon && !isTimed(item) ? `<p><small>Сколько вышло? Можно не заполнять.</small></p>${fields(params.values, i, ['weight', 'reps'])}` : ''}` : ''}</div>`;
+        ${mark === MISSED && !item.metcon && !isTimed(item) ? `<p><small>Сколько вышло? Можно не заполнять.</small></p>${fields(params.values, i, item.loaded && item.kind !== 'reps_pct' ? ['weight', 'reps'] : ['reps'])}` : ''}` : ''}</div>`;
   };
   return `${header(`${top(app)}<div><h1 tabindex="-1">Что не получилось?</h1><p>Отметь упражнения. Остальные запишу как сделанные по плану.</p></div>`)}
     <main><section class="band"><div class="in"><div class="checks">${day.items.map(line).join('')}</div>${button('send', '', 'Записать тренировку', { cls: 'go' })}</div></section></main>`;
@@ -92,16 +92,16 @@ function testsView({ app, params }) {
   const coach = coachOf({ app, params });
   const box = ({ item, index, lift }) => {
     const plan = item.kind === 'max_reps' ? null : workingWeight(item, item.sets, coach.maxes, coach.step), before = coach.maxes[lift];
-    return `<div class="lift"><h3>${LIFT[lift]}</h3>${fields(params.values, index, lift === 'pullup' ? ['reps'] : ['weight', 'reps'], { weight: plan && num(plan), reps: repRange(item)[0] || '' })}
+    return `<div class="lift"><h3>${LIFT[lift]}</h3>${fields(params.values, index, isReps(lift) ? ['reps'] : ['weight', 'reps'], { weight: plan && num(plan), reps: repRange(item)[0] || '' })}
       ${before ? `<small class="mut">Сейчас максимум ${maxText(lift, before)}</small>` : ''}</div>`;
   };
-  return `${header(`${top(app)}<div><h1 tabindex="-1">${params.edit ? 'В этот день' : 'Сегодня'} была проверка</h1><p>Запиши лучший подход, от него посчитаю новый максимум. Сделано ровно по плану? Оставь поля как есть.</p></div>`)}
+  return `${header(`${top(app)}<div><h1 tabindex="-1">${params.edit ? 'В этот день' : 'Сегодня'} была проверка</h1><p>${coach.tests.every(x => isReps(x.lift)) ? 'Запиши, сколько вышло чистых повторов: это твой новый максимум.' : 'Запиши лучший подход, от него посчитаю новый максимум. Сделано ровно по плану? Оставь поля как есть.'}</p></div>`)}
     <main><section class="band"><div class="in"><div class="lifts">${coach.tests.filter(x => !params.marks[x.index]).map(box).join('')}</div>${button('send', '', 'Записать тренировку', { cls: 'go' })}</div></section></main>`;
 }
 
 function planText(item, coach) {
   if (item.metcon) return esc(item.metcon.scheme || item.metcon.work[0] || '');
-  const reps = coach.targetReps(item) ?? item.reps, weight = workingWeight(item, item.sets, coach.maxes, coach.step) ?? coach.accessoryWeight(item);
+  const reps = coach.targetReps(item) ?? coach.aim(item)?.reps ?? item.reps, weight = workingWeight(item, item.sets, coach.maxes, coach.step) ?? coach.accessoryWeight(item);
   return `${item.sets} × ${esc(reps)}${weight ? `, ${kg(weight)}` : ''}`;
 }
 
@@ -139,9 +139,9 @@ export const summary = {
   render({ app, params }) {
     const { coach } = app, s = params.summary, program = coach.catalog.get(s.program), next = coach.current, done = s.sets || s.rounds;
     const title = params.edited ? 'Отчёт исправлен' : s.cycleFinished ? 'Цикл пройден!' : done ? s.missed.length ? 'Записано' : 'Отлично, план выполнен!' : s.weekClosed === null ? 'День пропущен' : `Неделя ${s.weekClosed + 1} закрыта`;
-    const tonnes = Number((s.tonnage / 1000).toFixed(1));
+    const where = program.sport === 'hm' ? 'поднято' : 'на штанге', tonnes = Number((s.tonnage / 1000).toFixed(1));
     const tiles = [[s.sets, word(s.sets, 'подход', 'подхода', 'подходов')], [s.rounds, word(s.rounds, 'комплекс', 'комплекса', 'комплексов')],
-      [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} на штанге` : 'тонны на штанге']].filter(([value]) => value);
+      [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} ${where}` : `тонны ${where}`]].filter(([value]) => value);
     const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' });
     return `${header(`<div class="hero">${face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
         ${tiles.length ? `<div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>` : ''}
@@ -187,7 +187,7 @@ function extras(coach, { items, answer: { marks, values } }) {
   const line = ({ item, i }) => {
     if (item.metcon) return `<div class="lift"><h3>${esc(item.metcon.label || 'Комплекс')}</h3>${fields(values, i, ['score'], { score: coach.lastScore(item.metcon) ? `прошлый раз ${coach.lastScore(item.metcon)}` : { rounds: '5+12', time: '8:34' }[item.metcon.score] ?? '' })}</div>`;
     const usual = coach.accessoryWeight(item);
-    return `<div class="lift"><h3>${esc(item.name)}</h3>${fields(values, i, usesMax(item) ? ['reps'] : ['weight', 'reps'], { weight: usual ? num(usual) : '', reps: item.reps })}</div>`;
+    return `<div class="lift"><h3>${esc(item.name)}</h3>${fields(values, i, usesMax(item) || !item.loaded ? ['reps'] : ['weight', 'reps'], { weight: usual ? num(usual) : '', reps: item.reps })}</div>`;
   };
   return more('Записать веса и результаты', `<p>Запомню их и в следующий раз подскажу вес.</p><div class="lifts">${wanted.map(line).join('')}</div>${button('save', '', 'Сохранить', { cls: 'main wide' })}`);
 }
