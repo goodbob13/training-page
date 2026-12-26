@@ -2,20 +2,21 @@
 import { Catalog } from './catalog.js';
 import { Coach } from './coach.js';
 import { Store, telegramCloud } from './store.js';
+import { decorate } from './decor.js';
 import { telegram } from './telegram.js';
 import { button, esc, header } from './ui.js';
 import { recommend, setup, welcome } from './screens/start.js';
-import { plan, summary, today } from './screens/today.js';
-import { keepAwake, workout } from './screens/workout.js';
+import { plan, today } from './screens/today.js';
+import { report, summary } from './screens/report.js';
 import { catalog } from './screens/catalog.js';
+import { author, program } from './screens/program.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, today, recommend, setup, plan, workout, summary, catalog, maxes, progress, profile };
+const SCREENS = { welcome, today, recommend, setup, plan, report, summary, catalog, program, author, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
-  ['maxes', 'Максимумы', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3"/>'],
   ['progress', 'Прогресс', '<path d="M4 19h16M5 15l4-5 4 3 6-8"/>'],
   ['profile', 'Профиль', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
 ];
@@ -52,7 +53,7 @@ class App {
     const opened = this.store.open();
     await Promise.race([opened, new Promise(done => setTimeout(done, this.coach.state.user ? 1500 : 7000))]);
     this.store.onReplace = () => this.#replaced();
-    await this.open(!this.coach.state.user ? 'welcome' : this.coach.state.workout ? 'workout' : 'today');
+    await this.open(!this.coach.state.user ? 'welcome' : 'today');
   }
 
   // ---------- Переходы ----------
@@ -85,23 +86,19 @@ class App {
     return '';
   }
 
-  showProgram(key) { return this.push('catalog', { key, scroll: 'about' }); }
-
   #leave() {
     if (!this.#route) return;
     this.#screen.leave?.(this.#context);
-    this.#screen.exit?.();
   }
 
   #go(route) {
     this.#route = route;
     this.#screen.open?.(this.#context);
-    this.#screen.enter?.();
     return this.render({ top: true });
   }
 
   #replaced() {
-    if (['welcome', 'workout', 'summary', 'setup'].includes(this.#route?.name)) return this.open('today');
+    if (['welcome', 'report', 'summary', 'setup'].includes(this.#route?.name)) return this.open('today');
     return this.#route && this.render();
   }
 
@@ -120,16 +117,16 @@ class App {
     const html = screen.render(context);
     if (!html) return;
     const kept = new Map([...view.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, x.scrollLeft]));
+    const opened = new Set(top ? [] : [...view.querySelectorAll('details[data-open][open]')].map(x => x.dataset.open));
     view.innerHTML = html;
+    for (const x of view.querySelectorAll('details[data-open]')) x.open = opened.has(x.dataset.open);
     this.#drawNav();
     document.body.classList.toggle('focus', !!screen.focus);
-    document.body.classList.toggle('festive', !!view.querySelector('.garland'));
-    telegram.showBack(this.#stack.length > 0 || this.#route.name === 'workout' || (this.#route.name === 'welcome' && context.params.step > 0));
+    decorate(view, !!this.festive, this.#route.name);
+    telegram.showBack(this.#stack.length > 0 || this.#route.name === 'report' || (this.#route.name === 'welcome' && context.params.step > 0));
     if (top) {
       scrollTo(0, 0);
       view.querySelector('h1')?.focus({ preventScroll: true });
-      document.getElementById(context.params.scroll)?.scrollIntoView();
-      delete context.params.scroll;
     } else {
       for (const x of view.querySelectorAll('[data-keep]')) x.scrollLeft = kept.get(x.dataset.keep) ?? 0;
     }
@@ -177,7 +174,7 @@ class App {
     toast.classList.remove('on');
     if (name === 'back') return this.back();
     if (name === 'retry') return this.render();
-    if (name === 'go') return this.#screen.tab === value && !this.#stack.length ? this.open(value) : value === 'plan' ? this.push(value) : this.open(value);
+    if (name === 'go') return ['plan', 'maxes'].includes(value) ? this.push(value) : this.open(value);
     return this.#screen.actions?.[name]?.(this.#context, value);
   }
 
@@ -201,10 +198,8 @@ class App {
     for (const type of ['pointermove', 'pointerdown']) document.addEventListener(type, traceChart);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return this.store.flush();
-      if (this.#route?.name === 'workout') keepAwake();
       this.store.pull();
     });
-    setInterval(() => this.#route && this.#screen.tick?.(this.#context), 250);
   }
 }
 

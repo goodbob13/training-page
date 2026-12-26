@@ -10,10 +10,10 @@ export function liftHeader({ app, params }, lifts, title, subtitle = '') {
   const strength = lifts.filter(isStrength), { coach } = app;
   params.lift = lifts.includes(params.lift) ? params.lift : strength[0] ?? lifts[0];
   const text = `${app.backButton()}<h1 tabindex="-1">${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ''}`;
-  if (!strength.length) return header(text, { festive: app.festive });
+  if (!strength.length) return header(text);
   return header(`${text}<div id="onbar">${onBar({ app, params })}</div>
     ${strength.length > 1 ? `<div class="chips" data-keep="lifts" role="group" aria-label="Движение на штанге">${strength.map(x => button('show', x,
-      `${LIFT[x]}, ${num(half(coach.maxInfo(x).value))}`, { pressed: x === params.lift })).join('')}</div>` : ''}`, { festive: app.festive });
+      `${LIFT[x]}, ${num(half(coach.maxInfo(x).value))}`, { pressed: x === params.lift })).join('')}</div>` : ''}`);
 }
 
 function onBar({ app, params }) {
@@ -117,7 +117,7 @@ export const liftEvents = {
 // ---------- Вкладка «Максимумы» ----------
 export const maxes = {
   sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : [],
-  tab: 'maxes',
+  tab: 'progress',
 
   render(context) {
     const { app } = context, { coach } = app, needed = coach.current?.program.maxes ?? ['squat', 'bench', 'deadlift'];

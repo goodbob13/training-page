@@ -5,6 +5,8 @@ import { sportOf, strengthLifts } from './catalog.js';
 // Откуда взялся максимум
 export const ENTERED = 'entered', TESTED = 'tested', ESTIMATED = 'estimated', DERIVED = 'derived',
   PLANNED = 'planned', CALIBRATED = 'calibrated';
+// Отметки в отчёте и как прошла тренировка целиком
+export const MISSED = 1, SKIPPED = 2, EASY = 'easy', HARD = 'hard';
 const GUESSED = [ESTIMATED, DERIVED];
 const HISTORY_LIMIT = 120;
 const RETYPE = 10 * 60e3; // исправление цифры за это время не считаем новой записью в истории
@@ -49,9 +51,16 @@ export class Coach {
     return d.trainingLevel(this.athlete, Object.fromEntries(real));
   }
 
+  /** Программы, которые подходят человеку по уровню и возрасту. */
+  get suitable() {
+    const { athlete, level } = this;
+    return this.catalog.sport(this.state.wishes.sport).programs.filter(p => d.allowed(p, athlete, level));
+  }
+
+  /** Подбор по пожеланиям: {matches, focus, days, focuses, dayCounts}. */
   recommend() {
-    const { sport, focus, days } = this.state.wishes;
-    return d.select(this.catalog.sport(sport).programs, this.athlete, this.level, { focus, days, exclude: this.state.lastProgram });
+    const { suitable } = this, choice = d.options(suitable, this.state.wishes);
+    return { ...choice, matches: d.select(suitable, this.athlete, this.level, { ...choice, last: this.state.lastProgram }) };
   }
 
   // ---------- Максимумы ----------
@@ -112,9 +121,7 @@ export class Coach {
     this.store.save();
   }
 
-  /** Останавливает цикл. Начатая тренировка с подходами остаётся в дневнике. */
   stopCycle() {
-    if (this.state.workout) this.#archive();
     this.state.cycle = null;
     this.store.save();
   }
@@ -136,7 +143,7 @@ export class Coach {
 
   /** Совет после перерыва. Считаем от последней тренировки или от прошлого такого решения. */
   get comeback() {
-    if (!this.current || this.state.workout) return null;
+    if (!this.current) return null;
     const { cycle, program } = this.current;
     const last = Math.max(this.state.log.at(-1)?.finished ?? 0, cycle.resumed);
     return d.comeback(program, cycle.week, Math.floor((this.now() - last) / DAY));
@@ -157,43 +164,15 @@ export class Coach {
     this.store.save();
   }
 
-  // ---------- Тренировка ----------
-  /** Открытая тренировка с планом: {workout, program, day, items, steps, step, item} или null. */
-  get session() {
-    const { workout } = this.state;
-    const program = workout && this.catalog.get(workout.program);
-    const day = program?.weeks[workout.week]?.days[workout.day];
-    if (!day) return null;
-    const steps = d.buildSteps(day.items), step = steps[workout.step];
-    return step ? { workout, program, day, items: day.items, steps, step, item: day.items[step.item] } : null;
-  }
-
-  startWorkout() {
-    if (this.session || !this.current?.day.items.length) return;
-    const { cycle } = this.current, at = this.now();
-    this.state.workout = {
-      id: at, cycle: cycle.id, program: cycle.program, week: cycle.week, day: cycle.day, started: at,
-      step: 0, question: null, sets: [], scores: [], rest: null, timer: null,
-    };
-    this.store.save();
-  }
-
-  /** Вес на подход: от максимума, из прошлого подхода или по двойной прогрессии. */
-  suggestedWeight({ workout, item, step }) {
-    const planned = d.workingWeight(item, step.set, this.maxes, this.step);
-    if (planned !== null) return planned;
-    const today = workout.sets.filter(s => s.name === item.name && s.weight !== null);
-    if (today.length) return today.at(-1).weight;
-    const past = this.lastPerformance(item.name, true);
+  // ---------- Веса подсобки ----------
+  /** Вес упражнения без процента: из прошлых тренировок, с прибавкой по двойной прогрессии. null, если его не записывали. */
+  accessoryWeight(item) {
+    if (d.usesMax(item) || item.metcon || item.kind || d.isTimed(item)) return null;
+    const past = this.lastPerformance(item.name, true).filter(([w]) => w !== null);
     if (!past.length) return null;
-    const weight = Math.max(...past.filter(([w]) => w !== null).map(([w]) => w));
+    const weight = Math.max(...past.map(([w]) => w));
     if ((item.rir ?? 0) >= 4) return d.roundTo(weight * 0.85, 1); // лёгкая неделя
     return d.nextAccessoryWeight(weight, past.filter(([w]) => w === weight).map(([, r]) => r), item, this.step);
-  }
-
-  /** Повторы от максимума подтягиваний. */
-  targetReps(item, maxes = this.maxes) {
-    return item.kind === 'reps_pct' && maxes.pullup ? Math.max(1, Math.round(maxes.pullup * item.pct)) : null;
   }
 
   /** Подходы упражнения с прошлой тренировки: [[вес, повторы], …]. working пропускает лёгкие недели. */
@@ -201,58 +180,6 @@ export class Coach {
     const suits = x => x[0] === name && x[3].some(([w, r]) => r !== null && (!working || w !== null)) && (!working || x[2] < 4);
     const entry = this.state.log.findLast(w => w.work.some(suits));
     return entry ? entry.work.filter(x => x[0] === name).flatMap(x => x[3]).filter(([, r]) => r !== null) : [];
-  }
-
-  /** Записывает подход и идёт дальше. Возвращает итог, если тренировка закончилась. */
-  logSet(reps, weight) {
-    const { item, step, items, workout } = this.session;
-    const lift = d.usesMax(item) || ['test', 'max_reps'].includes(item.kind) ? item.base || null : null;
-    let ok = true;
-    if (reps !== null && lift && item.kind !== 'max_reps') {
-      const planned = d.workingWeight(item, step.set, this.maxes, this.step);
-      const lighter = planned !== null && weight !== null && weight < planned * 0.97;
-      ok = (planned === null ? reps > 0 : d.judgeSet(item, reps) === d.DONE) && !lighter;
-    }
-    const set = { step: workout.step, name: item.name, lift, rir: item.rir, weight, reps, ok, reserve: null };
-    workout.sets.push(set);
-    workout.rest = item.rest >= 30 ? { until: this.now() + item.rest * 1000, total: item.rest } : null;
-    if (reps !== null && ok && d.isLastHeavySet(items, step)) {
-      workout.question = 'reserve';
-      this.store.save();
-      return null;
-    }
-    if (lift && !ok && reps) this.#calibrate(item, set, 0);
-    return this.#advance();
-  }
-
-  /** Ответ «сколько повторов оставалось». null: не знаю. */
-  answerReserve(reserve) {
-    const { item, workout } = this.session, set = workout.sets.at(-1);
-    if (reserve !== null) {
-      set.reserve = reserve;
-      if (set.weight && set.reps) this.#calibrate(item, set, reserve);
-    }
-    return this.#advance();
-  }
-
-  #calibrate(item, set, reserve) {
-    const max = this.state.maxes[item.base];
-    if (!MAIN_EXERCISES[item.base]?.includes(item.name) || !set.weight || max?.source !== ESTIMATED) return;
-    set.undo = { ...max }; // чтобы отмена подхода вернула и прикидку
-    // Пока до отказа далеко, прикидка остаётся прикидкой и уточнится ещё раз
-    this.#setMax(item.base, d.calibrate(max.value, set.weight, set.reps, reserve), reserve >= 4 ? ESTIMATED : CALIBRATED);
-  }
-
-  logScore(result) {
-    const { workout, item } = this.session;
-    workout.scores.push({ step: workout.step, sign: d.signature(item.metcon), result: result.slice(0, 40), rpe: null });
-    Object.assign(workout, { question: 'rpe', rest: null, timer: null });
-    this.store.save();
-  }
-
-  answerRpe(rpe) {
-    this.session.workout.scores.at(-1).rpe = rpe;
-    return this.#advance();
   }
 
   /** Прошлый результат такого же комплекса. */
@@ -263,103 +190,116 @@ export class Coach {
 
   /** Два последних комплекса прошли на пределе: сегодня лучше убавить. */
   get shouldScale() {
-    const rated = [...this.state.log.flatMap(w => w.scores.map(s => s[2])), ...(this.state.workout?.scores ?? []).map(s => s.rpe)]
-      .filter(Boolean).slice(-2);
+    const rated = this.state.log.flatMap(w => w.scores.map(s => s[2])).filter(Boolean).slice(-2);
     return rated.length === 2 && Math.min(...rated) >= 9;
   }
 
-  setRest(until) {
-    const { workout } = this.state;
-    workout.rest = until && { ...workout.rest, until };
-    this.store.save();
+  // ---------- Отчёт о тренировке ----------
+  /** Упражнения дня с проверкой максимума: о них спрашиваем результат. Одно на движение: [{item, index, lift}]. */
+  get tests() {
+    const found = new Map();
+    this.current?.day.items.forEach((item, index) => {
+      if (item.kind === 'max_reps') found.set('pullup', { item, index, lift: 'pullup' });
+      else if (item.kind === 'test' && item.base) found.set(item.base, { item, index, lift: item.base });
+    });
+    return [...found.values()];
   }
 
-  setTimer(started) {
-    this.state.workout.timer = started;
-    this.store.save();
-  }
-
-  #advance(step = this.state.workout.step + 1) {
-    Object.assign(this.state.workout, { step, question: null });
-    if (!this.session) return this.finishWorkout();
-    this.store.save();
-    return null;
-  }
-
-  /** Пропускает оставшиеся подходы упражнения. В суперсете остальные упражнения остаются. */
-  skipExercise() {
-    const { steps, workout } = this.session, { item } = steps[workout.step];
-    let next = workout.step + 1;
-    while (steps[next]?.item === item) next++;
-    Object.assign(workout, { rest: null, timer: null });
-    return this.#advance(next);
-  }
-
-  /** Отменяет последнюю запись. */
-  undo() {
-    const { workout } = this.state;
-    const last = [workout.sets.at(-1), workout.scores.at(-1)].filter(Boolean).sort((a, b) => b.step - a.step)[0];
-    if (!last) return false;
-    if (last.undo) {
-      this.state.maxes[last.lift] = last.undo;
-      this.state.history[last.lift].pop();
-    }
-    for (const list of [workout.sets, workout.scores]) if (list.at(-1) === last) list.pop();
-    Object.assign(workout, { step: last.step, question: null, rest: null, timer: null });
-    this.store.save();
-    return true;
-  }
-
-  // ---------- Итоги ----------
-  /** Закрывает тренировку и двигает цикл. Пустую просто отменяет: вернётся null. */
-  finishWorkout() {
-    const { workout } = this.state, { program, day } = this.#planOf(workout);
-    if (!workout.sets.length && !workout.scores.length) {
-      this.state.workout = null;
-      this.store.save();
-      return null;
-    }
-    const steps = d.buildSteps(day.items), itemOf = set => day.items[steps[set.step].item];
+  /**
+   * Записывает тренировку по отчёту, пересчитывает максимумы и двигает план.
+   * marks: {номер упражнения: MISSED или SKIPPED}, остальное сделано по плану.
+   * values: {номер упражнения: {weight, reps, score}}, если человек назвал точные цифры.
+   * effort: EASY, HARD или null, если всё как обычно.
+   */
+  report({ marks = {}, values = {}, effort = null, id = this.now() } = {}) {
+    const { cycle, program, day } = this.current;
     const summary = {
-      program: program.key, title: day.title, easy: [], changes: [], weekClosed: null, cycleFinished: false,
-      sets: workout.sets.length, rounds: workout.scores.length, tonnage: tonnage(workout.sets.map(s => [s.weight, s.reps])),
-      minutes: Math.max(1, Math.round((this.now() - workout.started) / 60e3)), tested: null,
+      program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [],
+      tested: [], easy: [], changes: [], weekClosed: null, cycleFinished: false,
     };
-    this.#judge(workout.sets, itemOf, summary);
-    summary.tested = this.#applyTests(workout.sets, itemOf);
-    this.#archive();
+    const work = [], scores = [], done = [];
+    day.items.forEach((item, index) => {
+      const mark = marks[index] ?? 0, value = values[index] ?? {};
+      if (mark) summary.missed.push(item.name);
+      if (item.metcon) {
+        if (mark !== SKIPPED) scores.push([d.signature(item.metcon), (value.score ?? '').slice(0, 40), mark ? 10 : effort === HARD ? 9 : effort === EASY ? 6 : null]);
+        return;
+      }
+      const lift = d.usesMax(item) || ['test', 'max_reps'].includes(item.kind) ? item.base || null : null;
+      const entry = this.#record(item, lift, mark, value, effort);
+      work.push(entry);
+      if (mark !== SKIPPED) done.push({ item, lift, mark, value, sets: entry[3] });
+    });
+    const sets = work.flatMap(x => x[3]);
+    Object.assign(summary, { sets: sets.length, rounds: scores.length, tonnage: tonnage(sets) });
+
+    this.#judge(done, effort, summary);
+    summary.tested = this.#applyTests(done);
+    if (done.length || scores.length) {
+      this.state.log.push({ id, cycle: cycle.id, program: program.key, week: cycle.week, day: cycle.day, title: day.title, started: id, finished: id, work, scores });
+    }
     this.#nextDay(program, summary);
     return summary;
   }
 
-  #planOf({ program: key, week, day }) {
-    const program = this.catalog.get(key);
-    return { program, day: program.weeks[week].days[day] };
+  /** Запись упражнения для дневника: [название, движение, запас по плану, [[вес, повторы], …], отметка, повторы по плану]. */
+  #record(item, lift, mark, value, effort) {
+    const [low, high] = d.repRange(item), entry = [item.name, lift, item.rir, []];
+    const exact = value.reps ?? null, named = value.weight ?? null;
+    if (mark) {
+      if (mark === MISSED && (named || exact)) entry[3].push([named, exact]);
+      return [...entry, mark];
+    }
+    const assumed = this.targetReps(item) ?? (effort === EASY ? high : low), timed = d.isTimed(item);
+    for (let set = 1; set <= item.sets; set++) {
+      const weight = named ?? d.workingWeight(item, set, this.maxes, this.step) ?? this.accessoryWeight(item);
+      entry[3].push([weight, timed ? null : exact ?? (assumed || null)]);
+    }
+    return exact === null && low !== high ? [...entry, 0, item.reps] : entry;
   }
 
-  /** Переносит итоги подходов в состояние движений: сделано, на пределе или не хватило. */
-  #judge(sets, itemOf, summary) {
-    const worsen = (lift, outcome) => {
+  /** Повторы от максимума подтягиваний. */
+  targetReps(item, maxes = this.maxes) {
+    return item.kind === 'reps_pct' && maxes.pullup ? Math.max(1, Math.round(maxes.pullup * item.pct)) : null;
+  }
+
+  /** Переносит итог в состояние движений: сделано, на пределе или не хватило. Прикидки максимумов заодно уточняет. */
+  #judge(done, effort, summary) {
+    const lifts = done.filter(x => x.lift && d.usesMax(x.item) && x.item.kind !== 'test');
+    const main = new Map(); // по одному соревновательному подходу на движение, неудачный важнее
+    for (const x of lifts) if (MAIN_EXERCISES[x.lift]?.includes(x.item.name) && !main.get(x.lift)?.mark) main.set(x.lift, x);
+    for (const x of main.values()) this.#calibrate(x, effort);
+    for (const { item, lift, mark } of lifts) {
       const max = this.state.maxes[lift];
-      if (max) max.outcome = Math.max(max.outcome, outcome);
-    };
-    for (const set of sets) {
-      const item = itemOf(set);
-      if (!set.lift || !d.usesMax(item) || item.kind === 'test') continue;
-      if (!set.ok) worsen(set.lift, d.MISSED);
-      else if (set.reserve !== null) {
-        worsen(set.lift, d.judgeEffort(item, set.reserve));
-        if (d.feelsEasy(item, set.reserve) && !summary.easy.includes(set.lift)) summary.easy.push(set.lift);
-      }
+      if (!max) continue;
+      const outcome = mark === MISSED ? d.MISSED : effort === HARD ? d.judgeEffort(item, 0) : d.DONE;
+      max.outcome = Math.max(max.outcome, outcome);
+      if (!mark && effort === EASY && d.feelsEasy(item, 4) && !summary.easy.includes(lift)) summary.easy.push(lift);
     }
   }
 
-  #applyTests(sets, itemOf) {
+  /** Максимум, который мы прикинули по анкете, уточняем по соревновательному движению. Введённый человеком не трогаем. */
+  #calibrate({ lift, mark, value, sets }, effort) {
+    const max = this.state.maxes[lift];
+    if (max?.source !== ESTIMATED) return;
+    const [weight, reps] = sets.at(-1) ?? [];
+    if (mark && !(value.weight && value.reps)) return this.#setMax(lift, max.value * 0.95, ESTIMATED); // не вышло, а насколько, не знаем
+    if (mark || effort === HARD) return this.#setMax(lift, d.calibrate(max.value, weight, reps, 0), CALIBRATED);
+    if (effort === EASY) this.#setMax(lift, d.calibrate(max.value, weight, reps, 4), ESTIMATED); // уточнится ещё раз
+  }
+
+  #applyTests(done) {
     const attempts = {}, changes = [], before = this.maxes;
-    for (const set of sets) {
-      const { kind } = itemOf(set);
-      if (kind === 'max_reps' && set.reps) changes.push({ lift: 'pullup', before: before.pullup ?? 0, after: set.reps, reason: 'проверка' });
-      else if (kind === 'test' && set.lift && set.weight && set.reps !== null) (attempts[set.lift] ??= []).push([set.weight, set.reps, set.ok]);
+    const named = new Set(done.filter(x => x.item.kind === 'test' && x.value.weight).map(x => x.lift)); // цифру назвал сам человек
+    for (const { item, lift, mark, value, sets } of done) {
+      if (item.kind === 'max_reps') {
+        if (value.reps) changes.push({ lift, before: before[lift] ?? 0, after: value.reps, reason: 'проверка' });
+      } else if (item.kind === 'test' && lift) {
+        const tries = attempts[lift] ??= [];
+        // Названный результат точен, даже если он ниже прежнего максимума
+        if (value.weight) tries.push([value.weight, Math.min(value.reps ?? d.repRange(item)[0], d.MAX_REPS), true], [0, 0, false]);
+        else if (!named.has(lift)) for (const [weight, reps] of mark ? [[0, 0]] : sets) tries.push([weight, reps, !mark]);
+      }
     }
     for (const [lift, tries] of Object.entries(attempts)) {
       const after = d.testedMax(tries, before[lift] ?? 0);
@@ -369,27 +309,18 @@ export class Coach {
     return changes;
   }
 
-  /** Перекладывает тренировку в дневник в сжатом виде: облако не бесконечное. */
-  #archive() {
-    const { workout } = this.state;
-    this.state.workout = null;
-    if (!workout.sets.length && !workout.scores.length) return;
-    const work = []; // [упражнение, движение, запас по плану, [[вес, повторы], …]]
-    for (const s of workout.sets) {
-      const last = work.findLast(x => x[0] === s.name && x[1] === s.lift && x[2] === s.rir);
-      if (last) last[3].push([s.weight, s.reps]); else work.push([s.name, s.lift, s.rir, [[s.weight, s.reps]]]);
-    }
-    const title = this.catalog.get(workout.program)?.weeks[workout.week]?.days[workout.day]?.title ?? '';
-    this.state.log.push({
-      id: workout.id, cycle: workout.cycle, program: workout.program, week: workout.week, day: workout.day, title,
-      started: workout.started, finished: this.now(), work, scores: workout.scores.map(s => [s.sign, s.result, s.rpe]),
-    });
+  /** Снимок до отчёта: с ним отчёт можно исправить, даже если неделя уже закрыта. */
+  snapshot() {
+    const { cycle, maxes, history, log, lastProgram } = this.state;
+    return structuredClone({ cycle, maxes, history, log, lastProgram });
   }
+
+  restore(snapshot) { Object.assign(this.state, structuredClone(snapshot)); }
 
   /** Переходит к следующему дню без тренировки. */
   skipDay() {
     const { program, day } = this.current;
-    const summary = { program: program.key, title: day.title, sets: 0, rounds: 0, tested: [], easy: [], changes: [], weekClosed: null, cycleFinished: false };
+    const summary = { program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [], tested: [], easy: [], changes: [], weekClosed: null, cycleFinished: false };
     this.#nextDay(program, summary);
     return summary;
   }
@@ -415,7 +346,7 @@ export class Coach {
     const { cycle, maxes, log } = this.state;
     const states = Object.fromEntries(program.maxes.filter(x => d.STRENGTH.includes(x) && maxes[x]).map(x => [x, maxes[x]]));
     const trained = new Set(log.filter(w => w.cycle === cycle.id && w.week === cycle.week && w.started >= cycle.resumed)
-      .flatMap(w => w.work.map(x => x[1])).filter(Boolean));
+      .flatMap(w => w.work.filter(x => x[4] !== SKIPPED).map(x => x[1])).filter(Boolean));
     const planned = strengthLifts(program, cycle.week);
     if (!trained.size && planned.size) for (const lift in states) planned.add(lift); // неделю пропустили целиком
     const { next, changes } = d.closeWeek(states, d.weeklyGrowth(program, this.athlete.age), trained, planned);

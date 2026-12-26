@@ -16,11 +16,13 @@ export const emptyState = () => ({
   maxes: {},        // {движение: {value, source, outcome, streak}}
   history: {},      // {движение: [[время, значение], …]}
   cycle: null,      // {id, program, week, day, start, started, resumed}
-  workout: null,    // открытая тренировка
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true },
 });
+
+/** Достраивает сохранённое состояние. Открытую тренировку вели только первые версии, теперь её нет. */
+const revive = ({ workout, ...saved }) => ({ ...emptyState(), ...saved });
 
 // ---------- Облако ----------
 /** Обёртка над CloudStorage с обещаниями и ограничением по времени. null, если облака нет. */
@@ -67,7 +69,7 @@ function pack(state) {
 }
 
 function unpack([log, history, core]) {
-  return { ...emptyState(), ...JSON.parse(core), history: JSON.parse(history), log: log.split('\n').filter(Boolean).map(x => JSON.parse(x)) };
+  return { ...revive(JSON.parse(core)), history: JSON.parse(history), log: log.split('\n').filter(Boolean).map(x => JSON.parse(x)) };
 }
 
 const partKey = text => 'p_' + hash(text);
@@ -98,7 +100,7 @@ export class Store {
     try {
       const saved = JSON.parse(this.local?.getItem(this.key) ?? 'null');
       if (saved?.state?.v === VERSION) {
-        this.state = { ...emptyState(), ...saved.state };
+        this.state = revive(saved.state);
         this.#rev = saved.rev;
         this.#synced = saved.synced;
       }
