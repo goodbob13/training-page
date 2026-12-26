@@ -1,21 +1,19 @@
-// Вкладка «База»: поиск по упражнениям и людям, карточка упражнения со схемой и карточка спортсмена или тренера.
-import { GROUPS, MUSCLES, exerciseOf, exercises, people, personOf } from '../base.js';
+// Вкладка «База»: поиск по упражнениям и людям, карточка упражнения со схемой и карточка спортсмена или тренера. Кардио в cardio.js.
+import { GROUPS, MUSCLES, cardios, exerciseOf, exercises, people, personOf } from '../base.js';
 import { sportOf } from '../catalog.js';
-import { draw, figure, phaseAt } from '../figure.js';
+import { figure } from '../figure.js';
 import { VIEWS } from '../poses.js';
+import { cardioButton, cardioList } from './cardio.js';
+import { exerciseButton, muscles, play, still, thumb } from '../shapes.js';
 import { SPORT, button, days, esc, header, linkify, plural, weeks } from '../ui.js';
 
-const KINDS = { exercises: ['Упражнения', 'техника на схемах'], people: ['Спортсмены', 'и их тренеры'] };
+const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'] };
+const HINT = { exercises: 'Например, жим лёжа', people: 'Например, Сарычев', cardio: 'Например, ходьба' };
 const SHOWN = 24;
 // Что искали в последний раз. Живёт, пока открыто приложение
 const view = { kind: 'exercises', query: '', group: null, sport: null, all: false };
 
 // ---------- Кирпичики ----------
-const muscles = x => Object.fromEntries([...x.main.map(m => [m, 1]), ...x.help.map(m => [m, 2])]);
-/** Схема для списка: самая показательная фаза. */
-const thumb = x => `<span class="thumb" aria-hidden="true">${figure(VIEWS[x.view], Math.min(1, VIEWS[x.view].poses.length - 1), muscles(x), '')}</span>`;
-const exerciseButton = x => button('open', x.id, `${thumb(x)}<span><b>${esc(x.name)}</b><small>${esc(x.gear)}</small></span>`, { cls: 'card' });
-
 const disc = (x, cls = '') => `<span class="disc ${x.sports[0]} ${cls}" aria-hidden="true">${esc(x.name.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`;
 const role = x => x.role.map(r => r === 'coach' ? 'тренер' : x.woman ? 'спортсменка' : 'спортсмен').join(' и ');
 const sportsOf = x => x.sports.map(s => SPORT[s][0].toLowerCase()).join(', ');
@@ -24,16 +22,16 @@ const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.nam
 // ---------- Поиск ----------
 export const base = {
   tab: 'base',
-  ready: () => Promise.all([exercises.load(), people.load()]),
+  ready: () => Promise.all([exercises.load(), people.load(), cardios.load()]),
   open: ({ app }) => { view.sport ??= app.coach.state.wishes.sport; },
 
   render(context) {
     const [title, html] = results(context);
     return `${header(`<h1 tabindex="-1">База</h1>
-        <div class="pair" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
+        <div class="three" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
     button('kind', key, `<b>${name}</b><small>${note}</small>`, { pressed: key === view.kind })).join('')}</div>
         <div class="find"><input id="query" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск"
-          placeholder="${view.kind === 'exercises' ? 'Например, жим лёжа' : 'Например, Сарычев'}" value="${esc(view.query)}">${button('clear', '', 'Стереть', { cls: view.query ? '' : 'gone' })}</div>`)}
+          placeholder="${HINT[view.kind]}" value="${esc(view.query)}">${button('clear', '', 'Стереть', { cls: view.query ? '' : 'gone' })}</div>`)}
       <main><section class="band"><div class="in"><h2><span id="title" role="status">${title}</span></h2><div id="found" class="found">${html}</div></div></section></main>`;
   },
 
@@ -53,6 +51,7 @@ export const base = {
     all: context => { view.all = true; refresh(context); },
     open: ({ app }, id) => app.push('exercise', { id }),
     person: ({ app }, id) => app.push('person', { id }),
+    cardio: ({ app }, id) => app.push('cardio', { id }),
   },
 };
 
@@ -67,6 +66,7 @@ function refresh(context) {
 /** [заголовок, HTML] под строкой поиска. */
 function results(context) {
   if (view.query.trim()) return found();
+  if (view.kind === 'cardio') return ['Кардиотренировки', cardioList(context.app.coach)];
   return view.kind === 'people' ? everyone(context) : view.group ? group() : groups();
 }
 
@@ -77,11 +77,13 @@ function shortList(items, one) {
 }
 
 function found() {
-  const shelves = { exercises: [exercises, exerciseButton], people: [people, personButton] }, other = view.kind === 'people' ? 'exercises' : 'people';
+  const shelves = { exercises: [exercises, exerciseButton], people: [people, personButton], cardio: [cardios, cardioButton] };
   const [own, one] = shelves[view.kind], { items, typo } = own.find(view.query);
-  const [beside, another] = shelves[other], also = beside.find(view.query);
-  // Другой раздел показываем, когда здесь пусто или когда там совпало точнее
-  const aside = also.items.length && (!items.length || (typo && !also.typo)) ? `<h3>${items.length ? 'Ещё есть' : 'Есть'} в разделе «${KINDS[other][0]}»</h3>${list(also.items.slice(0, 4), another)}` : '';
+  // Другие разделы показываем, когда здесь пусто или когда там совпало точнее
+  const aside = Object.keys(KINDS).filter(kind => kind !== view.kind).map(kind => {
+    const [shelf, card] = shelves[kind], also = shelf.find(view.query);
+    return also.items.length && (!items.length || (typo && !also.typo)) ? `<h3>${items.length ? 'Ещё есть' : 'Есть'} в разделе «${KINDS[kind][0]}»</h3>${list(also.items.slice(0, 4), card)}` : '';
+  }).join('');
   if (!items.length) {
     return ['Ничего не нашлось', `<p>${aside ? 'Зато нашлось в соседнем разделе.' : 'Попробуй другое слово: название, мышцу попроще или фамилию.'}</p>${aside}`];
   }
@@ -115,20 +117,17 @@ function mine({ coach }) {
 }
 
 // ---------- Карточка упражнения ----------
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-let started = 0;
-
 export const exercise = {
   tab: 'base',
   ready: () => Promise.all([exercises.load(), people.load()]),
   open: ({ params }) => { params.phase ??= still.matches ? 0 : null; }, // null: движение идёт само
 
   render({ app, params }) {
-    const x = exercises.get(params.id) ?? exerciseOf(params.name), shape = VIEWS[x.view], work = muscles(x), moving = params.phase === null;
-    if (moving) play(shape);
+    const x = exercises.get(params.id) ?? exerciseOf(params.name), shape = VIEWS[x.view], work = muscles(x), moving = params.phase === null && shape.poses.length > 1;
+    if (moving) play();
     return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(x.name)}</h1><p>${GROUPS[x.group]}. Нужно: ${esc(x.gear)}</p></div>`)}<main>
       <section class="band"><div class="in show">
-        <div class="stage" data-moving="${moving}">${figure(shape, moving ? 0 : params.phase, work, `Схема: ${esc(x.name)}`)}</div>
+        <div class="stage"${moving ? ` data-move="${x.view}"` : ''}>${figure(shape, moving ? 0 : params.phase, work, `Схема: ${esc(x.name)}`)}</div>
         <div class="side">
           ${shape.poses.length > 1 ? `<div class="phases" role="group" aria-label="Фазы движения">${shape.caps.map((cap, i) =>
     button('phase', i, `<span class="thumb" aria-hidden="true">${figure(shape, i, work, '')}</span><small>${i + 1}. ${esc(cap)}</small>`, { pressed: params.phase === i })).join('')}</div>
@@ -147,20 +146,6 @@ export const exercise = {
     open: ({ app }, id) => app.push('exercise', { id }),
   },
 };
-
-/** Крутит движение, пока схема на экране. */
-function play(shape) {
-  const turn = ++started, from = performance.now();
-  let shown = 0;
-  const step = now => {
-    const place = document.querySelector('.stage[data-moving=true] .fig g');
-    if (turn !== started || !place) return;
-    const phase = phaseAt(shape, now - from);
-    if (phase !== shown) place.innerHTML = draw(shape, shown = phase);
-    requestAnimationFrame(step);
-  };
-  if (shape.poses.length > 1) setTimeout(() => requestAnimationFrame(step), 60); // экран сначала должен появиться
-}
 
 // ---------- Карточка спортсмена ----------
 const whoIs = params => people.get(params.id) ?? personOf(params.ref);

@@ -12,10 +12,12 @@ import { past } from './screens/past.js';
 import { catalog } from './screens/catalog.js';
 import { author, program } from './screens/program.js';
 import { base, exercise, person } from './screens/base.js';
+import { cardio } from './screens/cardio.js';
+import { warmup } from './screens/warmup.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, maxes, progress, profile };
+const SCREENS = { welcome, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, warmup, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
@@ -180,6 +182,10 @@ class App {
     if (name === 'retry') return this.render();
     if (name === 'go') return ['plan', 'maxes', 'past'].includes(value) ? this.push(value) : this.open(value);
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
+    if (name === 'warmup') { // «ключ программы/неделя/день», неделя и день с нуля
+      const [key, week, day] = value.split('/');
+      return this.push('warmup', { key, week: +week, day: +day });
+    }
     return this.#screen.actions?.[name]?.(this.#context, value);
   }
 

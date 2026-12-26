@@ -1,4 +1,6 @@
 // Позы упражнений для figure.js. У каждого вида: poses (фазы), caps (подписи фаз), gear (снаряды), box [x, y, ширина, высота].
+import { WARMUP } from './poses-warmup.js';
+
 const STAND = { hip: [0, 93], foot: [0, 8] };
 const TALL = [-70, -6, 140, 200], OVER = [-70, -6, 140, 232], LIE = [-95, -6, 180, 166];
 const REAR = { e: [-9, -20], h: [-7, 4] };      // гриф на спине
@@ -51,6 +53,7 @@ const kneel = { leg: [0, 88], ankle: 60 };
 const first = view => ({ ...view, poses: view.poses.slice(0, 1) });
 
 export const VIEWS = {
+  ...WARMUP,
   // ---------- Присед ----------
   squat: squat({ grip: REAR }),
   squat_box: squat({ grip: REAR }, { gear: both(box(-62, 38, 36), onNape), deep: { hip: [-34, 49], lean: 42 }, caps: ['Стойка', 'Сел на ящик'] }),
