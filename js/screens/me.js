@@ -1,18 +1,19 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
-import { LEVEL, LIFT, button, esc, header, maxText, more, num, plural, read } from '../ui.js';
+import { LEVEL, LIFT, button, date, esc, header, maxText, more, num, plural, read } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { EXPERIENCE, sinceMonths } from './start.js';
 
-const date = (at, long) => new Date(at).toLocaleDateString('ru-RU', long ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
+const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
 // ---------- Прогресс ----------
 export const progress = {
   tab: 'progress',
-  sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : [],
+  sports: ({ app }) => [app.coach.pastSport].filter(Boolean),
 
   render({ app, params }) {
     const { coach } = app, { log, history, maxes } = coach.state, { current } = coach;
+    const editable = new Set(coach.pastDays.map(x => x.id));
     const lifts = [...STRENGTH, ...BENCHMARKS].filter(x => maxes[x]).sort((a, b) => !!current?.program.maxes.includes(b) - !!current?.program.maxes.includes(a));
     const tiles = [[log.length, plural(log.length, 'тренировка', 'тренировки', 'тренировок').split('\u00a0')[1]], [coach.countWorkouts(7), 'за 7 дней']];
     if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя цикла']);
@@ -21,11 +22,11 @@ export const progress = {
         ${gains.length ? `<p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>` : ''}`)}<main>
       <section class="band"><div class="in"><h2>Мои максимумы</h2><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
-      <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(entry).join('')
+      <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
   },
 
-  actions: { more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
+  actions: { fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
 };
 
 /** Линия расчётного максимума. Точка под пальцем показывает значение и дату. */
@@ -37,10 +38,10 @@ function chart(lift, history) {
   const place = points.map(([at, value], i) => [6 + (at - from) / time * 288, 78 - (high === low ? 0.5 : (value - low) / span) * 64, i]);
   const line = place.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
   const [x, y] = place.at(-1), first = maxText(lift, values[0]), now = maxText(lift, last[1]);
-  return `<figure class="figure" style="margin:0"><h3>${LIFT[lift]}</h3><div class="load"><span class="big">${now}</span><small class="mut" data-tip>${first === now ? `с ${date(from)}` : `было ${first}, ${date(from)}`}</small></div>
-    ${points.length < 2 ? '' : `<svg class="chart" viewBox="0 0 300 100" role="img" aria-label="${LIFT[lift]}: ${first}, затем ${now}" data-chart="${esc(JSON.stringify(place.map(([px, py, i]) => [+px.toFixed(1), +py.toFixed(1), `${maxText(lift, points[i][1])}, ${date(points[i][0])}`])))}">
+  return `<figure class="figure" style="margin:0"><h3>${LIFT[lift]}</h3><div class="load"><span class="big">${now}</span><small class="mut" data-tip>${first === now ? `с ${shortDate(from)}` : `было ${first}, ${shortDate(from)}`}</small></div>
+    ${points.length < 2 ? '' : `<svg class="chart" viewBox="0 0 300 100" role="img" aria-label="${LIFT[lift]}: ${first}, затем ${now}" data-chart="${esc(JSON.stringify(place.map(([px, py, i]) => [+px.toFixed(1), +py.toFixed(1), `${maxText(lift, points[i][1])}, ${shortDate(points[i][0])}`])))}">
     <line class="base" x1="6" x2="294" y1="86" y2="86"/><path class="line" d="${line}"/><circle class="dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"/>
-    <text x="6" y="98">${date(from)}</text>${date(from) !== date(last[0]) ? `<text x="294" y="98" text-anchor="end">${date(last[0])}</text>` : ''}</svg>`}</figure>`;
+    <text x="6" y="98">${shortDate(from)}</text>${shortDate(from) !== shortDate(last[0]) ? `<text x="294" y="98" text-anchor="end">${shortDate(last[0])}</text>` : ''}</svg>`}</figure>`;
 }
 
 /** Ведёт точку графика за пальцем или мышью. */
@@ -55,12 +56,12 @@ export function traceChart(event) {
   svg.parentElement.querySelector('[data-tip]').textContent = text;
 }
 
-function entry(w) {
+function entry(w, editable) {
   const sets = w.work.flatMap(x => x[3]), lifted = tonnage(sets);
   const facts = [plural(sets.length + w.scores.length, 'запись', 'записи', 'записей'), lifted >= 100 && `${num((lifted / 1000).toFixed(1))} т`].filter(Boolean).join(', ');
-  return `<details class="note"><summary>${date(w.finished, true)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}. ${facts}</p><ul class="list">
+  return `<details class="note"><summary>${date(w.finished)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}. ${facts}</p><ul class="list">
     ${w.work.map(x => `<li>${esc(x[0])}: ${workText(x)}</li>`).join('')}
-    ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul></details>`;
+    ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul>${editable ? `<div>${button('fix', w.id, 'Исправить отчёт')}</div>` : ''}</details>`;
 }
 
 /** «105 кг, 5 × 5». Одинаковые подходы складываем, не по плану помечаем. */

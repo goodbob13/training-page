@@ -38,6 +38,8 @@ export function plural(n, one, few, many) {
   return `${n}\u00a0${tail > 10 && tail < 15 ? many : tail % 10 === 1 ? one : tail % 10 > 1 && tail % 10 < 5 ? few : many}`;
 }
 export const days = n => plural(n, 'день', 'дня', 'дней');
+export const dayName = ({ week, day }) => `Неделя ${week + 1}, день ${day + 1}`;
+export const date = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 export const weeks = n => plural(n, 'неделя', 'недели', 'недель');
 
 export function clock(seconds) {

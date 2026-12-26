@@ -1,6 +1,7 @@
 // Тренер: соединяет правила (domain.js) с дневником (store.js). Об экране ничего не знает.
 import * as d from './domain.js';
 import { sportOf, strengthLifts } from './catalog.js';
+import { recover } from './recover.js';
 
 // Откуда взялся максимум
 export const ENTERED = 'entered', TESTED = 'tested', ESTIMATED = 'estimated', DERIVED = 'derived',
@@ -24,15 +25,20 @@ const MAIN_EXERCISES = {
 const SAMPLE = { squat: 100, bench: 80, deadlift: 120, ohp: 50, front_squat: 80, clean: 65, snatch: 50, pullup: 10, row: 480, run: 1650 };
 
 export class Coach {
-  constructor(store, catalog, now = Date.now) {
+  #clock;
+  #event = null; // запись, которую сейчас выполняем: время и шаг веса берём из неё
+
+  constructor(store, catalog, clock = Date.now) {
     this.store = store;
     this.catalog = catalog;
-    this.now = now;
+    this.#clock = clock;
   }
+
+  now() { return this.#event?.at ?? this.#clock(); }
 
   get state() { return this.store.state; }
   get athlete() { return this.state.user && d.athlete(this.state.user, this.now()); }
-  get step() { return this.state.user?.step ?? 2.5; }
+  get step() { return this.#event?.step ?? this.state.user?.step ?? 2.5; }
 
   // ---------- Анкета и подбор ----------
   saveUser(fields) {
@@ -87,8 +93,9 @@ export class Coach {
   }
 
   enterMax(lift, value) {
-    this.#setMax(lift, value, ENTERED);
-    this.store.save();
+    const { events } = this.#book() ?? {}, last = events?.at(-1);
+    if (last?.type === 'max' && last.lift === lift && this.now() - last.at < RETYPE) events.pop(); // человек ещё набирает
+    this.#perform('max', { lift, value });
   }
 
   /** Новое значение максимума. Итог недели сбрасывается: дальше считаем уже от него. */
@@ -117,12 +124,13 @@ export class Coach {
     const at = this.now(), maxes = this.maxes;
     const start = Object.fromEntries(program.maxes.filter(x => maxes[x]).map(x => [x, maxes[x]]));
     this.state.cycle = { id: at, program: program.key, week: 0, day: 0, start, started: at, resumed: at };
+    Object.assign(this.state.cycle, { base: this.#base(), events: [] });
     this.state.wishes.sport = program.sport;
     this.store.save();
   }
 
   stopCycle() {
-    this.state.cycle = null;
+    this.state.cycle = this.state.finished = null;
     this.store.save();
   }
 
@@ -149,9 +157,11 @@ export class Coach {
     return d.comeback(program, cycle.week, Math.floor((this.now() - last) / DAY));
   }
 
-  answerComeback(accept) {
-    const plan = this.comeback, { cycle, program } = this.current;
-    if (accept && plan) {
+  answerComeback(accept) { this.#perform('comeback', { plan: accept ? this.comeback : null }); }
+
+  #resume({ plan }) {
+    const { cycle, program } = this.current;
+    if (plan) {
       if (plan.factor < 1) {
         for (const lift of program.maxes) {
           const max = d.STRENGTH.includes(lift) && this.state.maxes[lift];
@@ -161,7 +171,96 @@ export class Coach {
       Object.assign(cycle, { week: plan.week, day: 0 });
     }
     cycle.resumed = this.now();
+  }
+
+  // ---------- Записи цикла и исправления ----------
+  // Отчёты, пропуски, ввод максимумов и решения после перерыва лежат в цикле по порядку.
+  // Чтобы исправить любой прошедший день, меняем его запись и проходим цикл заново от начала.
+
+  /** Цикл, дни которого можно исправить: идущий или только что законченный. */
+  #book() {
+    const { cycle, finished } = this.state;
+    if (!cycle || cycle.events) return cycle ?? finished;
+    if (!this.catalog.get(cycle.program)) return null; // направление ещё не загружено
+    for (const book of recover(this.state, this.catalog.get(cycle.program))) { // цикл начат, когда записей ещё не было
+      Object.assign(cycle, book);
+      try { if (sameDiary(this.#rerun().coach.state, this.state)) return cycle; } catch { /* не восстановился */ }
+    }
+    return Object.assign(cycle, { base: this.#base(), events: [] });
+  }
+
+  /** Откуда проходить цикл заново. */
+  #base() {
+    const { maxes, cycle: { week, day, resumed } } = this.state;
+    return { at: this.now(), maxes: structuredClone(maxes), week, day, resumed };
+  }
+
+  #perform(type, fields = {}) {
+    const book = this.#book(), last = book?.events.at(-1)?.at ?? book?.base.at ?? 0;
+    const result = this.#run({ type, at: Math.max(this.now(), last + 1), ...fields }, book);
     this.store.save();
+    return result;
+  }
+
+  #run(event, book) {
+    this.#event = event;
+    try {
+      const result = { report: () => this.#report(event), skip: () => this.#skip(), comeback: () => this.#resume(event),
+        max: () => this.#setMax(event.lift, event.value, ENTERED) }[event.type]();
+      book?.events.push(event);
+      return result;
+    } finally { this.#event = null; }
+  }
+
+  /** Проходит записи цикла заново на копии дневника: {coach, results}. */
+  #rerun(events = this.#book().events) {
+    const { state } = this, { base, events: all, ...book } = this.#book(), ids = new Set(all.map(x => x.id));
+    const copy = structuredClone({
+      ...state, finished: null, maxes: structuredClone(base.maxes), log: state.log.filter(w => !ids.has(w.id)),
+      history: Object.fromEntries(Object.entries(state.history).map(([lift, points]) => [lift, points.filter(([at]) => at <= base.at)])),
+      cycle: { ...book, week: base.week, day: base.day, resumed: base.resumed, base, events: [] },
+    });
+    const coach = new Coach({ state: copy, save() {} }, this.catalog, this.#clock), { cycle } = copy;
+    return { coach, results: new Map(events.map(event => [event.id, coach.#run(event, cycle)])) };
+  }
+
+  /** Прошедшие дни цикла по порядку: [{id, type, at, week, day, plan, marks, values, effort}]. plan: что стояло в программе. */
+  get pastDays() {
+    const book = this.#book(), program = book && this.catalog.get(book.program);
+    return program ? book.events.filter(x => x.id).map(x => ({ ...x, plan: program.weeks[x.week].days[x.day] })) : [];
+  }
+
+  get pastSport() { const book = this.state.cycle ?? this.state.finished; return book && sportOf(book.program); }
+
+  /** Тренер, каким он был перед этим днём: с теми весами и максимумами. */
+  before(id) {
+    const { events } = this.#book();
+    return this.#rerun(events.slice(0, events.findIndex(x => x.id === id))).coach;
+  }
+
+  /** Меняет отчёт о прошедшем дне и пересчитывает всё, что было после. shifts: какие максимумы теперь другие. */
+  amend(id, { marks = {}, values = {}, effort = null }) {
+    const { coach, results } = this.#rerun(this.#book().events.map(x => x.id === id ? { ...x, type: 'report', ...structuredClone({ marks, values, effort }) } : x));
+    return { id, ...results.get(id), shifts: this.#adopt(coach) };
+  }
+
+  /** Отменить можно последний день, если после него не было решения о перерыве. */
+  canUndo(id) {
+    const { events } = this.#book(), i = events.findIndex(x => x.id === id);
+    return i >= 0 && events.slice(i + 1).every(x => x.type === 'max');
+  }
+
+  /** Убирает последний отчёт: этот день снова впереди. */
+  undo(id) {
+    if (this.canUndo(id)) this.#adopt(this.#rerun(this.#book().events.filter(x => x.id !== id)).coach);
+  }
+
+  #adopt({ state }) {
+    const was = this.maxes;
+    Object.assign(this.state, state);
+    this.store.save();
+    return Object.entries(this.maxes).filter(([lift, value]) => was[lift] && Math.abs(value - was[lift]) > 0.01)
+      .map(([lift, after]) => ({ lift, before: was[lift], after }));
   }
 
   // ---------- Веса подсобки ----------
@@ -212,6 +311,11 @@ export class Coach {
    * effort: EASY, HARD или null, если всё как обычно.
    */
   report({ marks = {}, values = {}, effort = null, id = this.now() } = {}) {
+    const place = this.#place(id);
+    return { id: place.id, ...this.#perform('report', { ...place, marks: { ...marks }, values: structuredClone(values), effort }) };
+  }
+
+  #report({ id, marks, values, effort }) {
     const { cycle, program, day } = this.current;
     const summary = {
       program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [],
@@ -309,16 +413,19 @@ export class Coach {
     return changes;
   }
 
-  /** Снимок до отчёта: с ним отчёт можно исправить, даже если неделя уже закрыта. */
-  snapshot() {
-    const { cycle, maxes, history, log, lastProgram } = this.state;
-    return structuredClone({ cycle, maxes, history, log, lastProgram });
-  }
-
-  restore(snapshot) { Object.assign(this.state, structuredClone(snapshot)); }
-
   /** Переходит к следующему дню без тренировки. */
   skipDay() {
+    return this.#perform('skip', this.#place(this.now()));
+  }
+
+  /** Где мы в плане. id у каждого дня свой, даже если две записи сделаны в одну миллисекунду. */
+  #place(id) {
+    const { week, day } = this.state.cycle, taken = new Set(this.#book().events.map(x => x.id));
+    while (taken.has(id)) id++;
+    return { id, week, day, step: this.step };
+  }
+
+  #skip() {
     const { program, day } = this.current;
     const summary = { program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [], tested: [], easy: [], changes: [], weekClosed: null, cycleFinished: false };
     this.#nextDay(program, summary);
@@ -336,10 +443,9 @@ export class Coach {
         Object.assign(cycle, { week: cycle.week + 1, day: 0 });
       } else {
         summary.cycleFinished = true;
-        Object.assign(this.state, { cycle: null, lastProgram: program.key });
+        Object.assign(this.state, { cycle: null, finished: cycle, lastProgram: program.key });
       }
     }
-    this.store.save();
   }
 
   #closeWeek(program) {
@@ -371,3 +477,10 @@ export class Coach {
 
 /** Поднятые килограммы: [[вес, повторы], …]. */
 export const tonnage = sets => sets.reduce((sum, [weight, reps]) => sum + (weight ?? 0) * (reps ?? 0), 0);
+
+/** Восстановленные записи верны, если по ним получается ровно тот же дневник. */
+function sameDiary(a, b) {
+  const facts = ({ cycle, maxes, log }) => JSON.stringify([cycle?.week, cycle?.day, log,
+    Object.entries(maxes).map(([lift, m]) => [lift, m.value.toFixed(6), m.source, m.outcome, m.streak]).sort()]);
+  return facts(a) === facts(b);
+}

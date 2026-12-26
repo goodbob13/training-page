@@ -15,7 +15,8 @@ export const emptyState = () => ({
   wishes: { sport: 'pl', focus: null, days: null },
   maxes: {},        // {движение: {value, source, outcome, streak}}
   history: {},      // {движение: [[время, значение], …]}
-  cycle: null,      // {id, program, week, day, start, started, resumed}
+  cycle: null,      // {id, program, week, day, start, started, resumed, base, events}: events нужны, чтобы исправлять прошедшие дни
+  finished: null,   // последний законченный цикл, пока не начат новый
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true },

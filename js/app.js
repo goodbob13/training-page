@@ -8,13 +8,14 @@ import { button, esc, header } from './ui.js';
 import { recommend, setup, welcome } from './screens/start.js';
 import { plan, today } from './screens/today.js';
 import { report, summary } from './screens/report.js';
+import { past } from './screens/past.js';
 import { catalog } from './screens/catalog.js';
 import { author, program } from './screens/program.js';
 import { base, exercise, person } from './screens/base.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, today, recommend, setup, plan, report, summary, catalog, program, author, base, exercise, person, maxes, progress, profile };
+const SCREENS = { welcome, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
@@ -100,7 +101,7 @@ class App {
   }
 
   #replaced() {
-    if (['welcome', 'report', 'summary', 'setup'].includes(this.#route?.name)) return this.open('today');
+    if (['welcome', 'report', 'summary', 'past', 'setup'].includes(this.#route?.name)) return this.open('today');
     return this.#route && this.render();
   }
 
@@ -177,7 +178,7 @@ class App {
     toast.classList.remove('on');
     if (name === 'back') return this.back();
     if (name === 'retry') return this.render();
-    if (name === 'go') return ['plan', 'maxes'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'go') return ['plan', 'maxes', 'past'].includes(value) ? this.push(value) : this.open(value);
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
     return this.#screen.actions?.[name]?.(this.#context, value);
   }
