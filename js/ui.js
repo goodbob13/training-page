@@ -169,6 +169,10 @@ export function barPanel(lifts, chosen, step, caption, put) {
 }
 
 // ---------- План дня ----------
+/** Кнопка «Разминка» перед планом дня. Разминку под этот день собирает экран warmup. */
+export const warmupButton = (program, week, day) => program.weeks[week].days[day].items.length
+  ? `<div>${button('warmup', `${program.key}/${week}/${day}`, 'Разминка')}</div>` : '';
+
 /** Подставляет вес и темп: {clean*55} → «65 кг», {row+6} → «2:06 на 500 м». */
 export function fill(text, maxes, step) {
   return esc(text)
@@ -223,8 +227,7 @@ function row(item, previous, first, maxes, step, known) {
 export function dayTable(day, maxes, step, known) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
   const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, known));
-  return (day.warmup ? `<p>Разминка: ${esc(day.warmup)}.</p>` : '')
-    + `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 export const weekButtons = (count, active) => `<div class="row" role="group" aria-label="Недели">${
