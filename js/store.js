@@ -20,6 +20,7 @@ export const emptyState = () => ({
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true },
+  food: null,       // личная норма питания {height, activity, goal, careful}; null: выключена
 });
 
 /** Достраивает сохранённое состояние. Открытую тренировку вели только первые версии, теперь её нет. */

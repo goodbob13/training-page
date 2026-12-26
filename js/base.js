@@ -1,4 +1,5 @@
-// База знаний: упражнения, люди и кардиотренировки. Загружает data/base-*.json один раз и ищет по ним.
+// База знаний: упражнения, люди, кардиотренировки и питание. Загружает data/base-*.json один раз и ищет по ним.
+import { foodNames } from './food.js';
 import { index, search } from './search.js';
 
 export const GROUPS = { legs: 'Ноги', glutes: 'Ягодицы', back: 'Спина', chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки',
@@ -37,6 +38,7 @@ class Shelf {
 export const exercises = new Shelf('data/base-exercises.json', exerciseNames);
 export const people = new Shelf('data/base-people.json', personNames);
 export const cardios = new Shelf('data/base-cardio.json', cardioNames);
+export const foods = new Shelf('data/base-food.json', foodNames);
 
 /** Упражнение по названию из программы. */
 export const exerciseOf = name => exercises.items.find(x => x.plan.includes(name)) ?? exercises.items.find(x => x.name === name);

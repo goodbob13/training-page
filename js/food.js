@@ -1,0 +1,81 @@
+// Питание: разделы базы и личная норма калорий и БЖУ. Чистый расчёт, без экрана.
+
+/** Разделы: [название, короткая подпись, рисунок, вступление]. */
+export const TOPICS = {
+  racion: ['Как составить рацион', 'с чего начать', 's-racion', 'Порядок простой: калории, белок, овощи и крупы, и только потом всё остальное.'],
+  bzhu: ['БЖУ под цель', 'набор, сушка, форма', 's-bzhu', 'Сколько белков, жиров и углеводов нужно на наборе, сушке, поддержании, для силы и выносливости.'],
+  diety: ['Диеты', 'что работает и почему', 's-diety', 'Почти все диеты работают одинаково: помогают есть меньше. Лучшая та, которую можно держать долго.'],
+  sportpit: ['Спортпит', 'что стоит денег', 's-sportpit', 'Сначала еда и сон. Добавки дают последние проценты, и большинство банок не даёт даже их.'],
+  produkty: ['Продукты', 'кому что полезнее', 's-produkty', 'Что внутри, кому особенно нужно и как готовить. Цифры на 100 граммов сырого или сухого продукта.'],
+  vozrast: ['Возраст и пол', 'от 5 лет до 60 и старше', 's-vozrast', 'Принципы у всех одни, но железо, кальций, белок и осторожность зависят от возраста и пола.'],
+  tarelki: ['Готовые тарелки', 'простые рецепты с подсчётом', 's-tarelki', 'Одна порция, граммы сырых продуктов и готовый подсчёт.'],
+};
+
+/** Насколько твёрдо проверено: [подпись, цвет]. */
+export const PROOF = {
+  strong: ['Проверено хорошо', 'good'], some: ['Данные есть, но их немного', 'fair'], weak: ['Доказательств мало', 'poor'],
+  none: ['Пользы не нашли', 'bad'], risk: ['Есть риск для здоровья', 'bad'],
+};
+
+export const foodNames = x => [[x.name, 1], ...x.aka.map(name => [name, 0.97])];
+
+// ---------- Личная норма ----------
+export const ADULT = 18;
+/** Активность: [множитель к обмену покоя, название, пояснение]. Значения взяты внутри диапазонов ФАО и ВОЗ. */
+export const ACTIVITY = {
+  low: [1.45, 'Мало двигаюсь', 'сидячая работа, до 1 тренировки'], mid: [1.6, 'Средне', '2–4 тренировки в неделю'],
+  high: [1.75, 'Много', '5–6 тренировок в неделю'], top: [2, 'Очень много', 'физическая работа и тренировки'],
+};
+export const GOALS = { gain: 'Набор', keep: 'Поддержание', cut: 'Сушка' };
+export const emptyFood = () => ({ height: null, activity: 'mid', goal: 'keep', careful: false });
+
+const SURPLUS = { beginner: 0.15, intermediate: 0.1, advanced: 0.05 };
+const PROTEIN = { gain: 1.8, keep: 1.6, cut: 2 }; // г на кг веса
+const FAT_SHARE = 0.27, FAT_MIN = 0.8;            // доля калорий и г на кг
+const MAX_DEFICIT = 500, FLOOR = 1200, OLDER = 65;
+const LOW_BMI = 18.5, HIGH_BMI = 30;
+
+// Средняя потребность детей и подростков по МР 2.3.1.0253-21: [до какого возраста, ккал, белки, жиры, углеводы]
+const YOUNG = {
+  male: [[6, 1800, 54, 60, 261], [10, 2100, 63, 70, 305], [14, 2500, 75, 83, 363], [17, 2900, 87, 97, 421]],
+  female: [[6, 1800, 54, 60, 261], [10, 2100, 63, 70, 305], [14, 2300, 69, 77, 334], [17, 2500, 75, 83, 363]],
+};
+
+/** Обмен покоя по Миффлину и Сан Жеору, ккал. */
+export const restEnergy = ({ sex, age, weight }, height) => 10 * weight + 6.25 * height - 5 * age + (sex === 'male' ? 5 : -161);
+
+const round = (value, step) => Math.round(value / step) * step;
+
+/**
+ * Норма человека {sex, age, weight, level} при настройках food.
+ * kind: young (средняя цифра для возраста, без целей), careful (не считаем), empty (нет роста), thin (сушку не считаем), norm.
+ */
+export function foodNorm({ sex, age, weight, level }, food) {
+  if (food.careful) return { kind: 'careful' };
+  if (age < ADULT) {
+    const [, kcal, protein, fat, carbs] = YOUNG[sex].find(([to]) => age <= to);
+    return { kind: 'young', kcal, protein, fat, carbs };
+  }
+  if (!food.height) return { kind: 'empty' };
+  const square = (food.height / 100) ** 2, bmi = weight / square;
+  if (food.goal === 'cut' && bmi < LOW_BMI) return { kind: 'thin', bmi };
+
+  const rest = restEnergy({ sex, age, weight }, food.height), keep = rest * ACTIVITY[food.activity][0];
+  let kcal = keep;
+  if (food.goal === 'gain') kcal = keep * (1 + SURPLUS[level]);
+  if (food.goal === 'cut') {
+    const share = age >= OLDER ? 0.1 : bmi < 25 ? 0.15 : 0.2;
+    kcal = Math.min(keep, Math.max(keep - Math.min(keep * share, MAX_DEFICIT), rest, FLOOR));
+  }
+  kcal = round(kcal, 10);
+  // При большом лишнем весе белок и жиры считаем не от всего веса: жировая ткань их почти не требует
+  const lean = bmi > HIGH_BMI ? 25 * square + (weight - 25 * square) / 4 : weight;
+  const protein = round(lean * PROTEIN[food.goal], 5), fat = round(Math.max(lean * FAT_MIN, kcal * FAT_SHARE / 9), 5);
+  return { kind: 'norm', kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi };
+}
+
+/** Доли калорий: [белки, жиры, углеводы] в процентах, вместе 100. */
+export function shares({ protein, fat, carbs }) {
+  const all = protein * 4 + fat * 9 + carbs * 4, p = Math.round(protein * 400 / all), f = Math.round(fat * 900 / all);
+  return [p, f, 100 - p - f];
+}
