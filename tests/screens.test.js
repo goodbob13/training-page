@@ -1,0 +1,102 @@
+// Экраны, которые открываются с любой вкладки: и до анкеты, и после неё.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { emptyFood } from '../js/food.js';
+import { catalog, newCoach } from './helpers.js';
+
+// Экраны спрашивают у браузера настройку движения, следующий кадр и файлы с данными
+globalThis.matchMedia = () => ({ matches: true });
+globalThis.requestAnimationFrame = () => 0;
+globalThis.fetch = async path => new Response(readFileSync(new URL(`../${path}`, import.meta.url)));
+
+const { cardios, exercises, foods, people } = await import('../js/base.js');
+const { base, exercise, person } = await import('../js/screens/base.js');
+const { cardio } = await import('../js/screens/cardio.js');
+const { food, foodTopic } = await import('../js/screens/food.js');
+const { author, catalog: shop, list, program } = await Promise.all(['catalog', 'program'].map(x => import(`../js/screens/${x}.js`))).then(all => Object.assign({}, ...all));
+const { advice, direction, help, quiz, welcome } = await import('../js/screens/help.js');
+const { maxes } = await import('../js/screens/maxes.js');
+const { profile, progress } = await import('../js/screens/me.js');
+const { warmup } = await import('../js/screens/warmup.js');
+const { TOPICS } = await import('../js/food.js');
+
+const SPORTS = ['bb', 'up', 'pl', 'cf', 'hm'];
+/** Новый человек без анкеты, с анкетой и с включённым расчётом еды. */
+const PEOPLE = {
+  'без анкеты': coach => { coach.state.user = null; },
+  'с анкетой': () => {},
+  'с нормой еды': coach => { coach.state.food = { ...emptyFood(), height: 180 }; },
+};
+
+for (const [who, prepare] of Object.entries(PEOPLE)) {
+  const { coach } = newCoach();
+  prepare(coach);
+  const app = { coach, draft: {}, winter: true, festive: true, store: { status: 'local', save() {} }, backButton: () => '', fresh: () => false, need() {}, toast() {}, render() {}, redirect: name => assert.fail(`${who}: вместо экрана открывается ${name}`) };
+  const show = async (name, screen, params = {}) => {
+    const context = { app, params };
+    screen.open?.(context);
+    await screen.ready?.(context);
+    const html = screen.render(context);
+    assert.match(html, /<h1/, `${who}: ${name}`);
+    assert.doesNotMatch(html, /undefined|NaN|\[object/, `${who}: ${name}`);
+    return html;
+  };
+
+  test(`${who}: открываются все вкладки, разделы базы и карточки`, async () => {
+    await Promise.all([exercises, people, cardios, foods].map(x => x.load()));
+    const context = { app, params: {} };
+    await show('База', base, context.params);
+    for (const kind of ['people', 'cardio', 'food', 'exercises']) {
+      base.actions.kind(context, kind);
+      await show(`База, ${kind}`, base, context.params);
+    }
+    for (const topic in TOPICS) await show(topic, foodTopic, { topic });
+    for (const x of foods.items) await show(x.id, food, { id: x.id });
+    for (const x of cardios.items) await show(x.id, cardio, { id: x.id });
+    for (const x of people.items) await show(x.id, person, { id: x.id });
+    for (const x of exercises.items) await show(x.id, exercise, { name: x.name, id: x.id });
+    await show('Прогресс', progress);
+    await show('Максимумы', maxes);
+    assert.match(await show('Профиль', profile), />Профиль</);
+  });
+
+  test(`${who}: открываются программы и помощь с выбором`, async () => {
+    await show('Первый экран', welcome);
+    await show('Помощь', help);
+    await show('Вопросы', quiz, { answers: [] });
+    for (const sport of SPORTS) {
+      await show(sport, shop, { sport });
+      await show(sport, list, { sport });
+      if (sport !== 'hm') await show(sport, direction, { sport }); // о домашних объяснять нечего, такой страницы нет
+      const data = catalog.sport(sport);
+      const some = sport === 'hm' ? data.programs.filter((_, i) => i % 24 === 0) : data.programs;
+      for (const p of some) {
+        for (const plain of [false, true]) await show(p.key, program, { key: p.key, plain, week: 0 });
+        await show(p.key, warmup, { key: p.key, week: 0, day: p.weeks[0].days.findIndex(d => d.items.length) });
+      }
+      for (const c of data.coaches.filter(x => x.progs.length)) await show(c.id, author, { sport, id: c.id });
+    }
+  });
+}
+
+test('анкету можно заполнить прямо в профиле', () => {
+  const { coach } = newCoach(), said = [], opened = [];
+  coach.state.user = null;
+  const app = { coach, draft: {}, winter: false, store: { status: 'local', save() {} }, render() {}, toast: x => { said.push(x); }, open: x => opened.push(x) }, context = { app, params: {} };
+  const { actions, on } = profile, type = (about, value) => on.input(context, { dataset: { about }, value });
+  actions.save(context);
+  assert.match(said.at(-1), /пол/);
+  actions.sex(context, 'female');
+  type('age', '30');
+  type('weight', '61,5');
+  actions.save(context);
+  assert.match(said.at(-1), /сколько тренируешься/);
+  assert.equal(coach.state.user, null);
+  actions.since(context, '0');
+  actions.save(context);
+  assert.deepEqual(opened, ['profile']);
+  assert.equal(coach.state.user.weight, 61.5);
+  assert.equal(coach.level, 'beginner');
+  assert.equal(coach.state.prefs.explain, true);
+});

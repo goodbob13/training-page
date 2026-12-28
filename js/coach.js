@@ -52,8 +52,9 @@ export class Coach {
     this.store.save();
   }
 
-  /** Уровень человека. По силе уточняем, только если максимумы введены, а не прикинуты. */
+  /** Уровень человека. По силе уточняем, только если максимумы введены, а не прикинуты. Без анкеты: начинающий. */
   get level() {
+    if (!this.athlete) return 'beginner';
     const real = Object.entries(this.state.maxes).filter(([, m]) => !GUESSED.includes(m.source)).map(([x, m]) => [x, m.value]);
     return d.trainingLevel(this.athlete, Object.fromEntries(real));
   }
