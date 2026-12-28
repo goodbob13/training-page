@@ -34,8 +34,8 @@ test('подсказка с выбором отвечает на любые от
 });
 
 test('выбранный уровень превращается в стаж того же уровня', () => {
-  for (const level of LEVELS) assert.equal(levelByExperience({ years: MONTHS[level] / 12, minor: false }), level);
-  assert.equal(levelByExperience({ years: MONTHS.new, minor: false }), 'beginner');
+  for (const level of LEVELS) assert.equal(levelByExperience({ years: MONTHS[level] / 12, child: false }), level);
+  assert.equal(levelByExperience({ years: MONTHS.new, child: false }), 'beginner');
 });
 
 test('всё, что советуем новичку, описано простыми словами, недели сходятся с циклом', () => {

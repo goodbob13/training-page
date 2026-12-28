@@ -204,8 +204,21 @@ test('после перерыва советуем вернуться и сни�
   assert.equal(coach.comeback, null);
 });
 
-test('ограничения по возрасту: до 18 лет нет программ до отказа, но максимум вводить можно', () => {
-  const { coach } = newCoach({ birth: 2026 - 15 });
+test('с 13 лет советы и веса как у взрослого', () => {
+  for (const age of [13, 15, 17]) {
+    const teen = newCoach({ birth: 2026 - age }).coach, adult = newCoach({ birth: 2026 - 25 }).coach;
+    for (const sport of ['bb', 'up', 'pl', 'cf']) {
+      for (const coach of [teen, adult]) { coach.saveUser({ since: Date.UTC(2016, 0, 1) }); coach.saveWishes({ sport }); }
+      assert.equal(teen.level, 'advanced');
+      assert.deepEqual(teen.recommend().matches.map(m => m.program.key), adult.recommend().matches.map(m => m.program.key), `${age} ${sport}`);
+    }
+    assert.equal(d.ageFactor(age), 1);
+  }
+});
+
+test('ограничения по возрасту: до 13 лет нет программ до отказа, но максимум вводить можно', () => {
+  const { coach } = newCoach({ birth: 2026 - 12 });
+  assert.equal(d.ageFactor(12), 0.85);
   coach.saveWishes({ sport: 'bb' });
   assert.ok(coach.recommend().matches.every(m => !m.program.traits.includes('failure') && !m.program.traits.includes('hard')));
   coach.enterMax('squat', 90);

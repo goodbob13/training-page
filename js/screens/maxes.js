@@ -1,5 +1,5 @@
 // Максимумы: ввод подхода, пересчёт в разовый и штанга, которая собирается на глазах.
-import { BENCHMARKS, LIMITS, MAX_REPS, STRENGTH, repMax, roundTo, usesMax, workingWeight } from '../domain.js';
+import { BENCHMARKS, CHILD, LIMITS, MAX_REPS, STRENGTH, repMax, roundTo, usesMax, workingWeight } from '../domain.js';
 import { LIFT, SOURCE, barbell, button, clock, esc, half, header, isReps, isStrength, kg, maxText, num, platesText, read, readTime } from '../ui.js';
 import { ESTIMATED, DERIVED } from '../coach.js';
 
@@ -137,7 +137,7 @@ export const maxes = {
     const rest = all.filter(x => !main.includes(x));
     return `${liftHeader(context, all, 'Мои максимумы')}<main><section class="band"><div class="in">
       <p>Максимум это самый большой вес, который ты можешь поднять один раз. Проверять его не обязательно: введи свой лучший подход, например 100 кг на 5 раз, и я посчитаю максимум сам. Веса в программе сразу изменятся.</p>
-      ${coach.athlete?.minor ? '<p>Тебе нет 18: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.</p>' : ''}
+      ${coach.athlete?.child ? `<p>Тебе нет ${CHILD}: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.</p>` : ''}
       ${liftFields(context, main)}
       ${rest.length ? `<details><summary>Другие упражнения</summary>${liftFields(context, rest)}</details>` : ''}
       <p class="mut">Вводи только то, что получается без ошибок в технике. Если завысить цифру, веса в программе окажутся слишком тяжёлыми.</p></div></section></main>`;
