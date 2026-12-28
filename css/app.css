@@ -276,7 +276,8 @@ td small.aim { color: var(--good); font-weight: 600; }
 .ask .answers > p { margin-top: 6px; }
 .ask .answers .pair button { text-align: center; }
 .ask .answers .help, .ask .answers .go { background: var(--gold); border-color: var(--gold); color: var(--dark); font: 800 23px/1.1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; text-align: center; }
-.ask .answers .help small { margin-top: 4px; font: 500 15px/1.35 'Golos Text', sans-serif; opacity: 1; }
+.ask .answers .all { background: #fff; border-color: #fff; color: var(--dark); font: 800 23px/1.1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; text-align: center; }
+.ask .answers .help small, .ask .answers .all small { margin-top: 4px; font: 500 15px/1.35 'Golos Text', sans-serif; opacity: 1; }
 .ask .answers .go { margin-top: 6px; min-height: 56px; }
 .part-of { display: flex; gap: 6px; max-width: 640px; }
 .part-of i { flex: 1; height: 6px; border-radius: 3px; background: #ffffff40; }
