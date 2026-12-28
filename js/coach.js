@@ -44,10 +44,21 @@ export class Coach {
   get step() { return this.#event?.step ?? this.state.user?.step ?? 2.5; }
 
   // ---------- Анкета и подбор ----------
+  /** Вместе с ответом, сколько человек тренируется, меняется и подробность плана: новичку словами и с картинками, остальным таблица. */
   saveUser(fields) {
     this.state.user = { step: 2.5, ...this.state.user, ...fields };
+    if ('since' in fields) this.state.prefs.detailed = this.novice;
     if (fields.weight) return this.diet.weigh(fields.weight);
     this.store.save();
+  }
+
+  /** Новичок: сам ответил, что тренируется меньше 3 месяцев. Уровень «начинающий» шире, он до года. */
+  get novice() { return !!this.athlete && this.athlete.years < 0.25; }
+
+  /** Объяснять ли план подробно. Пока человек не ответил и не трогал переключатель, решает стаж. explain писали прежние версии. */
+  get explain() {
+    const { detailed, explain } = this.state.prefs;
+    return detailed ?? (explain || this.novice);
   }
 
   saveWishes(fields) {

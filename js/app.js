@@ -44,7 +44,7 @@ class App {
   #draw = 0;          // номер отрисовки: устаревшие ждать не нужно
   #toastTimer = 0;
 
-  draft = {};         // что новый человек уже рассказал о себе: {level, trained, sex, age, weight}
+  draft = {};         // что новый человек уже рассказал о себе: {level, trained, start, sex, age, weight}
 
   constructor() {
     this.telegram = telegram;
@@ -211,7 +211,7 @@ class App {
 
   /** Удаляет все данные человека, если он подтвердил. */
   async erase() {
-    if (!await this.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
+    if (!await this.ask('Удалить всё?', 'Сотру анкету, максимумы, программу и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
     let erased;
     this.draft = {};
     this.open('welcome', {}, () => { erased = this.store.erase(); });
@@ -227,12 +227,17 @@ class App {
     if (name === 'drop') { this.coach.stopCycle(); return this.open('today'); }
     if (name === 'term') return this.#dialog(TERMS[value][0], `${TERMS[value][1]}<button class="wide main" value="yes">Понятно</button>`);
     if (name === 'explain') {
-      const { prefs } = this.coach.state;
-      prefs.explain = !prefs.explain;
+      this.coach.state.prefs.detailed = !this.coach.explain;
       this.store.save();
       return this.render();
     }
     if (name === 'go') return ['plan', 'maxes', 'past', 'help', 'menu'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'base') return this.push('base', { kind: value }); // сразу нужный раздел «Базы»
+    if (name === 'hideTip') {
+      this.coach.state.prefs.tip = false;
+      this.store.save();
+      return this.render();
+    }
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
     if (name === 'warmup') { // «ключ программы/неделя/день», неделя и день с нуля
       const [key, week, day] = value.split('/');

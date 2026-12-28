@@ -1,6 +1,6 @@
 // Раздел «Питание»: список подкатегорий, подкатегория, карточка и личная норма для базы и профиля.
 import { foods } from '../base.js';
-import { ACTIVITY, ADULT, GOALS, PROOF, TOPICS, shares } from '../food.js';
+import { ACTIVITY, ADULT, GOALS, GOAL_NOTES, PROOF, TOPICS, shares } from '../food.js';
 import { button, esc, header, linkify, num } from '../ui.js';
 import { ageOf } from './cardio.js';
 import { goalFields, goalText, splitSwitch, splitTable } from './diet.js';
@@ -31,7 +31,7 @@ export function foodList(coach) {
 function mine({ state, diet }) {
   if (!state.user) return '';
   const { norm } = diet;
-  if (norm?.kind !== 'norm') return norm ? '' : `<p>${button('go', 'profile', 'Посчитать мои калории и БЖУ', { cls: 'plain' })} можно в профиле, это по желанию.</p>`;
+  if (norm?.kind !== 'norm') return norm ? '' : `<p>${button('go', 'profile', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно в профиле, это по желанию.</p>`;
   return `<div class="note"><p><b>Твоя норма: ${GOALS[state.food.goal].toLowerCase()}</b></p>${numbers(norm)}<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'profile', 'Изменить в профиле')}</div></div>`;
 }
 
@@ -113,16 +113,16 @@ export function normResult({ state, diet }) {
   const { food } = diet;
   return `<div class="note">${numbers(norm)}${goalText(diet) || `<p>${ADVICE[food.goal]}</p>`}${splitTable(diet)}
     <div class="row">${button('go', 'menu', 'Еда на сегодня', { cls: 'main' })}${button('go', 'progress', 'Записать вес')}</div>
-    <p class="mut">За день у тебя уходит около ${norm.keep} ккал${food.adjust ? `: формула поправлена по весам на ${Math.abs(food.adjust)} ккал` : ', это пока по формуле'}. Она ошибается на 10% и больше, поэтому раз в неделю записывай вес: через две-три недели проверю цифру и предложу поправку.${food.goal === 'cut' ? ` Ниже обмена покоя, ${norm.rest} ккал, не опускаю.` : ''}</p></div>`;
+    <p class="mut">За день у тебя уходит около ${norm.keep} ккал${food.adjust ? `: формула поправлена по весам на ${Math.abs(food.adjust)} ккал` : ', это пока по формуле'}. Она может ошибаться на 10% и больше, поэтому раз в неделю записывай вес: через две-три недели проверю цифру и предложу поправку.${food.goal === 'cut' ? ` Меньше ${norm.rest} ккал не предложу: столько тело тратит, даже если весь день лежать.` : ''}</p></div>`;
 }
 
 /** Блок в профиле. По умолчанию выключен. */
 export function normSection(coach) {
   const { food } = coach.diet;
-  if (!food) return `<h2>Калории и БЖУ</h2><p>По желанию посчитаю, сколько есть под твою цель. Без этого приложение работает так же.</p><div>${button('foodOn', '', 'Включить расчёт')}</div>`;
+  if (!food) return `<h2>Сколько калорий мне нужно</h2><p>По желанию посчитаю калории, белки, жиры и углеводы под твою цель. Без этого приложение работает так же.</p><div>${button('foodOn', '', 'Включить расчёт')}</div>`;
   const adult = coach.athlete.age >= ADULT;
-  return `<h2>Калории и БЖУ</h2>${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
-      <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, name, { pressed: key === food.goal })).join('')}</div>
+  return `<h2>Сколько калорий мне нужно</h2>${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
+      <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, `${name}<small>${GOAL_NOTES[key]}</small>`, { pressed: key === food.goal })).join('')}</div>
       <h3>Активность</h3><div class="pair" role="group" aria-label="Активность">${Object.entries(ACTIVITY).map(([key, [, name, note]]) => button('activity', key, `${name}<small>${note}</small>`, { pressed: key === food.activity })).join('')}</div>
       ${food.careful ? '' : `${goalFields(coach.diet)}${splitSwitch(food)}`}
       <div class="check">${button('careful', '', '<span>Особый случай</span><small>беременность, кормление, болезнь или было расстройство питания</small>', { pressed: food.careful })}</div>` : ''}

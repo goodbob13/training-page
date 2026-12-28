@@ -1,8 +1,9 @@
 // Страница программы и страница тренера. Порядок один: что делать, сам план, а подробности внизу и свёрнуты.
 import { LIMITS, STRENGTH } from '../domain.js';
-import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, more, num, plural, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
+import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, minutes, more, num, plural, prose, read, readTime, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
 import { authorsOf, sportOf } from '../catalog.js';
 import { plainProgram } from '../directions.js';
+import { muscleText, phaseText } from '../words.js';
 import { choose } from './start.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
@@ -20,10 +21,10 @@ export const program = {
     const title = plain ? `<div>${mine ? '' : '<p>Советую программу</p>'}<h1 tabindex="-1">${esc(plain.title)}</h1></div><p>${esc(plain.lead)}</p>`
       : `<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p>${authors.length ? `<p class="by">По мотивам: ${authors.map(c => button('who', c.id, esc(c.name), { cls: 'plain' })).join(', ')}</p>` : ''}</div>`;
     return `${header(`${app.backButton()}${title}
-        <div class="tiles small">${[[p.dpw, `${plain ? plural(p.dpw, 'раз', 'раза', 'раз').split('\u00a0')[1] : days(p.dpw).split('\u00a0')[1]} в неделю`], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), 'минут']]
+        <div class="tiles small">${[[p.dpw, `${plain ? plural(p.dpw, 'раз', 'раза', 'раз').split('\u00a0')[1] : days(p.dpw).split('\u00a0')[1]} в неделю`], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), minutes(...p.minutes).split('\u00a0')[1]]]
     .map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, plain ? 'Начать заниматься' : 'Выбрать эту программу', { cls: 'go' })}`)}
-      <main>${plain ? inPlainWords(p, plain) : `<section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>`}
+      <main>${plain && !mine ? tipBand(coach) : ''}${plain ? inPlainWords(p, plain) : `<section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>`}
       <section class="band soft"><div class="in"><h2>Программа тренировок</h2>
         ${weekButtons(p.weekCount, params.week)}<div id="onbar" class="on-bar">${onBar(context, p)}</div>${maxFields(coach, p)}
         <div class="days" id="days">${weekPlan(coach, p, params.week)}</div></div></section>
@@ -71,11 +72,11 @@ function inPlainWords(p, { road }) {
 }
 
 function howTo(p) {
-  const steps = p.sport === 'hm' ? [p.about, `Расписание: ${p.schedule}.`, p.maxes.length ? 'Повторы в основных движениях уже посчитаны от твоих максимумов.' : '',
-    'Буквы А1 и А2 это пара: сделай первое упражнение, коротко отдохни и сразу второе.', '«Запас 2» значит: остановись, когда смог бы сделать ещё 2 чистых повтора.',
-    'После тренировки отметь, удалось ли выполнить план. В следующий раз я прибавлю повтор, а на верхней границе подскажу, как усложнить движение.'] : [p.about, p.schedule && `Расписание: ${p.schedule}.`,
-    p.maxes.length ? 'Веса на штанге уже посчитаны от твоих максимумов.' : '',
-    '«Запас 2» значит: бери такой вес, с которым ты сделал бы ещё 2 повтора.',
+  const steps = p.sport === 'hm' ? [p.about, `Расписание: ${p.schedule}.`, p.maxes.length ? 'Повторы в главных упражнениях я уже посчитал от твоего лучшего подхода.' : '',
+    'Буквы А1 и А2 это пара: сделай первое упражнение, коротко отдохни и сразу второе.', '«Запас 2 повтора» значит: остановись, когда смог бы сделать ещё 2 чистых повтора.',
+    'После тренировки отметь, удалось ли выполнить план. В следующий раз я прибавлю повтор, а когда их станет достаточно, подскажу, как сделать упражнение труднее.'] : [p.about, p.schedule && `Расписание: ${p.schedule}.`,
+    p.maxes.length ? 'Веса на штанге я уже посчитал от твоих максимумов. Максимум это самый большой вес, который ты можешь поднять один раз.' : '',
+    '«Запас 2 повтора» значит: бери такой вес, с которым ты сделал бы ещё 2 повтора.',
     'После тренировки отметь, удалось ли выполнить план. По ответам я пересчитаю веса следующей недели.'];
   return `<ul>${steps.filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 }
@@ -94,7 +95,7 @@ function onBar({ app, params }, p) {
 
 function weekPlan(coach, p, number) {
   const maxes = maxesFor(coach, p, number), week = p.weeks[number];
-  return `<p class="mut">Неделя ${number + 1}. ${esc(week.phase)}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${warmupButton(p, number, i)}${dayTable(day, maxes, coach.step)}</div>`).join('');
+  return `<p class="mut">Неделя ${number + 1}. ${esc(phaseText(week.phase))}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${warmupButton(p, number, i)}${dayTable(day, maxes, coach.step)}</div>`).join('') + tableHelp(week.days);
 }
 
 const knownText = (coach, p) => p.maxes.map(x => [x, coach.maxInfo(x).value]).filter(([, value]) => value)
@@ -122,10 +123,10 @@ function details(data, p) {
   const parts = [
     p.cards.length && ['Особенности программы', cards(p.cards)],
     data.versions && ['Три версии комплекса', versions(data)],
-    ['Правила цикла', list(data.rules)],
-    ['Сколько работы на каждую мышцу', `<div class="vol">${p.vol.map(([name, n, accent]) => `<div class="${accent ? 'e' : ''}"><span>${name}</span><i style="width:${n / most * 100}%"></i><b>${num(n)}</b></div>`).join('')}</div>
+    ['Правила программы', list(data.rules)],
+    ['Сколько работы на каждую мышцу', `<div class="vol">${p.vol.map(([name, n, accent]) => `<div class="${accent ? 'e' : ''}"><span>${muscleText(name)}</span><i style="width:${n / most * 100}%"></i><b>${num(n)}</b></div>`).join('')}</div>
       <p>Подходов в неделю, в среднем. ${data.volnote}</p>`],
-    p.after && ['Что делать после цикла', `<p>${esc(p.after)}</p>`],
+    p.after && ['Что делать после программы', `<p>${esc(p.after)}</p>`],
     authors.length && [authors.length > 1 ? 'Чьи это приёмы' : `Чей это подход: ${esc(authors[0].name)}`,
       `${p.own ? '<p>Программа наша, по мотивам подхода, а не копия авторской.</p>' : ''}<div class="row">${authors.map(c => button('author', c.id, esc(c.name))).join('')}</div>`],
     ['Источники и исследования', `${p.src.length ? sources(p.src) : ''}${cards(data.ev.map(([title, text, source, url]) => [title, `${text} [${source}](${url})`]))}
@@ -134,7 +135,7 @@ function details(data, p) {
   return parts.filter(Boolean).map(([title, html]) => more(title, html)).join('');
 }
 
-const versions = data => `<p>В плане записана версия «Стандарт». Выбери версию в начале четырёхнедельного блока и не меняй её внутри блока.</p>
+const versions = data => `<p>В плане записана версия «Стандарт». Выбери версию и не меняй её четыре недели.</p>
   <table class="stack"><thead><tr><th>Движение</th><th>Лайт</th><th>Стандарт</th><th>Про</th></tr></thead><tbody>${data.versions
   .map(r => `<tr><td>${esc(r[0])}</td><td data-l="Лайт">${esc(r[1])}</td><td data-l="Стандарт">${esc(r[2])}</td><td data-l="Про">${esc(r[3])}</td></tr>`).join('')}</tbody></table>`;
 

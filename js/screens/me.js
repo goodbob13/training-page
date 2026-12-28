@@ -1,7 +1,7 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
 import { ADULT } from '../food.js';
-import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
+import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
 import { normResult, normSection } from './food.js';
@@ -20,13 +20,13 @@ export const progress = {
     const editable = new Set(coach.pastDays.map(x => x.id));
     const lifts = [...STRENGTH, ...BENCHMARKS].filter(x => maxes[x]).sort((a, b) => !!current?.program.maxes.includes(b) - !!current?.program.maxes.includes(a));
     const tiles = [[log.length, plural(log.length, 'тренировка', 'тренировки', 'тренировок').split('\u00a0')[1]], [coach.countWorkouts(7), 'за 7 дней']];
-    if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя цикла']);
+    if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя программы']);
     const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
-        ${gains.length ? `<div class="win"><p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>${picture('medved')}</div>` : ''}`)}<main>
+        ${gains.length ? `<div class="win"><p>С начала программы твой максимум изменился: ${gains.join(', ')}.</p>${picture('medved')}</div>` : ''}`)}<main>
       ${weightSection(coach)}${togetherSection(coach)}
-      <section class="band"><div class="in"><h2>Мои максимумы</h2><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
+      <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
@@ -64,8 +64,9 @@ export function traceChart(event) {
 
 function entry(w, editable) {
   const sets = w.work.flatMap(x => x[3]), lifted = tonnage(sets);
-  const facts = [plural(sets.length + w.scores.length, 'запись', 'записи', 'записей'), lifted >= 100 && `${num((lifted / 1000).toFixed(1))} т`].filter(Boolean).join(', ');
-  return `<details class="note"><summary>${date(w.finished)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}. ${facts}</p><ul class="list">
+  const facts = [sets.length && plural(sets.length, 'подход', 'подхода', 'подходов'), w.scores.length && plural(w.scores.length, 'комплекс', 'комплекса', 'комплексов'),
+    lifted >= 100 && `всего поднято ${num((lifted / 1000).toFixed(1))} т`].filter(Boolean).join(', ');
+  return `<details class="note"><summary>${date(w.finished)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}${facts && `. ${facts}`}</p><ul class="list">
     ${w.work.map(x => `<li>${esc(x[0])}: ${workText(x)}</li>`).join('')}
     ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul>${editable ? `<div>${button('fix', w.id, 'Исправить отчёт')}</div>` : ''}</details>`;
 }
@@ -105,11 +106,11 @@ function saveGoal(app, fields) {
 const saveDay = (app, text) => saveGoal(app, { by: /^\d{4}-\d\d-\d\d$/.test(text) ? dayOf(new Date(`${text}T12:00`).getTime()) : null });
 
 const experience = months => `<div class="row half">${Object.entries(EXPERIENCE).map(([key, text]) => button('since', key, text, { pressed: +key === months })).join('')}</div>`;
-const HOW = more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
-        <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
-        <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
-        <li><b>Подсобка.</b> Запиши вес после тренировки, и в следующий раз я подскажу его. Дошёл до верхней границы повторов, и я предложу вес больше.</li>
-        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
+const HOW = more('Как это работает', `<ul><li><b>Максимум</b> это самый большой вес, который ты можешь поднять один раз. От него считаются веса главных упражнений.</li>
+        <li><b>Как растут веса.</b> План недели выполнен: на следующей веса чуть больше. Не хватило повторов: веса остаются прежними. Так вышло две недели подряд: веса станут на 5% меньше.</li>
+        <li><b>Запас</b> это сколько ещё повторов ты смог бы сделать, когда остановился. Запас 2: сделал 10, а мог бы 12.</li>
+        <li><b>Остальные упражнения.</b> Запиши вес после тренировки, и в следующий раз я его подскажу. Когда повторов станет достаточно, предложу вес больше.</li>
+        <li><b>Кроссфит.</b> Скорость гребли и бега я считаю от твоего лучшего времени на 2 км гребли и 5 км бега.</li>
         <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`);
 const festiveButton = ({ winter, coach }) => winter ? button('festive', '', coach.state.prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : '';
 
@@ -125,15 +126,15 @@ export const profile = {
   sports: () => [],
 
   render({ app }) {
-    const { coach } = app, { user, prefs } = coach.state, { athlete } = coach;
+    const { coach } = app, { user } = coach.state, { athlete } = coach;
     if (!user) return emptyProfile(app);
-    return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Его задаёт стаж, а введённые максимумы могут опустить на ступень.</p>
+    return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Он зависит от того, сколько ты тренируешься. Если твои максимумы пока меньше обычных для такого срока, уровень будет ниже.</p>
         <div class="fields"><label>Возраст, лет<input data-field="age" inputmode="numeric" autocomplete="off" value="${athlete.age}"></label>
         <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`)}<main>
       <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
-        <h2>Стаж</h2>${experience(nearest(user.since))}
-        <h2>План тренировки</h2>${explainSwitch(prefs)}
-        <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
+        <h2>Сколько тренируешься</h2>${experience(nearest(user.since))}${baseTip(coach)}
+        <h2>План тренировки</h2>${explainSwitch(coach)}
+        <h2>По сколько прибавлять на штанге</h2><p>Обычно по 2,5 кг: это самые лёгкие блины, 1,25 кг, с каждой стороны. Есть блины ещё легче? Выбери меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
       <section class="band soft"><div class="in">${normSection(coach)}</div></section>
       <section class="band"><div class="in"><div>${HOW}</div></div></section>

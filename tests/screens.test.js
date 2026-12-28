@@ -108,5 +108,5 @@ test('анкету можно заполнить прямо в профиле', 
   assert.deepEqual(opened, ['profile']);
   assert.equal(coach.state.user.weight, 61.5);
   assert.equal(coach.level, 'beginner');
-  assert.equal(coach.state.prefs.explain, true);
+  assert.equal(coach.explain, true);
 });

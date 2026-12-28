@@ -59,7 +59,7 @@ export function weightSection(coach) {
   return `<section class="band" id="weight"><div class="in"><h2>Вес тела</h2>
     ${weights.length ? weightChart(diet) : '<p>Записывай вес утром до еды, раз в неделю или чаще. Здесь появится график, а норма калорий начнёт подстраиваться под тебя.</p>'}
     <div class="weigh"><label>${done ? 'Сегодня записано, кг' : 'Вес сегодня, кг'}<input id="weigh" data-weigh data-enter="weigh" inputmode="decimal" autocomplete="off" value="${done ? num(last[1]) : ''}" placeholder="${last ? num(last[1]) : ''}"></label>${button('weigh', '', done ? 'Исправить' : 'Записать', { cls: 'main' })}</div>
-    ${food ? verdict(diet) : `<p>${button('go', 'profile', 'Посчитать мои калории и БЖУ', { cls: 'plain' })} можно в профиле. Тогда норма будет меняться вместе с весом.</p>`}
+    ${food ? verdict(diet) : `<p>${button('go', 'profile', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно в профиле. Тогда норма будет меняться вместе с весом.</p>`}
     ${diet.on ? `<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'profile', 'Моя норма')}</div>` : ''}
     ${weights.length ? `<details class="more" data-open="weights"><summary>Записи веса</summary><div class="inside"><ul class="list weighed">${weights.slice(-14).reverse().map(([day, value]) => `<li><span>${dayText(day)}</span><b>${kg(value)}</b>${button('forget', day, 'Убрать', { cls: 'plain' })}</li>`).join('')}</ul></div></details>` : ''}
     ${food?.log.length ? `<details class="more" data-open="norms"><summary>Как менялась норма</summary><div class="inside"><ul class="list">${[...food.log].reverse().map(([day, was, now, rate]) => `<li><b>${dayText(day)}: ${was} → ${now} ккал</b><br><span class="mut">Вес тогда: ${speed(rate)}</span></li>`).join('')}</ul></div></details>` : ''}</div></section>`;
@@ -175,7 +175,7 @@ export const menu = {
 
   render({ app }) {
     const { diet } = app.coach;
-    if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужна твоя норма калорий и БЖУ. Её можно включить в профиле.</p>${button('go', 'profile', 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
+    if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужно знать, сколько калорий тебе подходит. Расчёт включается в профиле.</p>${button('go', 'profile', 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
     const { split, training, food } = diet, { meals, total, goal } = diet.meals, lack = shortage(total, goal);
     return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1>
         ${split ? `<div class="pair" role="group" aria-label="Какой сегодня день">${button('kind', 'train', 'Тренировка', { pressed: training })}${button('kind', 'rest', 'Отдых', { pressed: !training })}</div>` : ''}${numbers(goal)}`)}<main data-art="${meals.map(x => x.dish.art).filter(x => !x.startsWith('s-')).join(' ')}">

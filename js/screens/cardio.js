@@ -1,15 +1,18 @@
 // Карточка кардиотренировки: схема по времени, пульс под возраст, как делать, честная оценка.
 import { cardios, exercises } from '../base.js';
-import { KINDS, level, maxPulse, minutesOf, pulseRange, unroll } from '../cardio.js';
+import { KINDS, level, maxPulse, minutesOf, pulseRange, pulseZones, unroll } from '../cardio.js';
 import { figure } from '../figure.js';
 import { VIEWS } from '../poses.js';
 import { muscles, play, still, thumb } from '../shapes.js';
-import { button, esc, header, linkify, num } from '../ui.js';
+import { button, esc, header, linkify, minutes as minutesText, num, plural } from '../ui.js';
 
-export const SAMPLE_AGE = 30;
+const AGELESS = 'Укажи возраст в профиле, и я посчитаю твой пульс.';
+const profileLink = `<p>${button('go', 'profile', 'Указать возраст', { cls: 'plain' })}</p>`;
+/** Откуда взялись цифры пульса, словами. */
+const limitText = age => `Я посчитал это для твоего возраста: ${plural(age, 'год', 'года', 'лет')}. В этом возрасте сердце обычно разгоняется не быстрее ${plural(maxPulse(age), 'удара', 'ударов', 'ударов')} в минуту. У тебя предел может быть ударов на 10 выше или ниже, поэтому следи и за дыханием.`;
 export const ageOf = ({ state }) => state.user ? new Date().getFullYear() - state.user.birth : null;
 
-export const timeOf = x => x.time ?? `${minutesOf(x.plan)} минут`;
+export const timeOf = x => x.time ?? minutesText(minutesOf(x.plan));
 export const cardioButton = x => button('cardio', x.id, `${thumb(x)}<span><b>${esc(x.name)}</b><small>${esc(timeOf(x))}. ${esc(x.goal)}</small></span>`, { cls: 'card' });
 
 export const cardio = {
@@ -17,28 +20,28 @@ export const cardio = {
   ready: () => Promise.all([cardios.load(), exercises.load()]),
 
   render({ app, params }) {
-    const x = cardios.get(params.id), known = ageOf(app.coach), age = known ?? SAMPLE_AGE;
+    const x = cardios.get(params.id), age = ageOf(app.coach);
     if (!still.matches) play();
     return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(x.name)}</h1><p>${esc(x.goal)}</p></div>
         <div class="tiles small facts"><div><b>${esc(timeOf(x))}</b><small>${x.plan.length ? 'вся тренировка' : 'без отдельной тренировки'}</small></div><div><b>${esc(x.gear)}</b><small>что нужно</small></div></div>`)}<main>
       ${x.plan.length ? `<section class="band"><div class="in"><h2>План тренировки</h2>${chart(x)}${parts(x, age)}
-        <p class="mut">${known ? `Пульс посчитан для возраста ${known}: средний максимум ${maxPulse(age)}.` : `Пульс посчитан для примера, возраст ${age}. Заполни анкету, и цифры станут твоими.`} У отдельного человека максимум легко отличается на 10 ударов, поэтому дыхание важнее цифр.</p></div></section>` : ''}
+        ${age === null ? `<p class="mut">${AGELESS} А пока ориентируйся на дыхание.</p>${profileLink}` : `<p class="mut">Пульс указан в ударах за минуту. ${limitText(age)}</p>`}</div></section>` : ''}
       <section class="band soft"><div class="in show"><div class="stage"${still.matches ? '' : ` data-move="${x.view}"`}>${figure(VIEWS[x.view], 0, muscles(x), `Схема: ${esc(x.name)}`)}</div>
         <div class="side"><h2>Как делать</h2><ol class="steps">${x.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div></div></section>
-      <section class="band"><div class="in"><h2>Кому и как часто</h2><dl class="terms">${[['Кому', x.who], ['Как часто', x.week], ['Вместе с силовыми', x.mix], ['Как усложнять', x.grow]].map(([name, text]) => `<dt>${name}</dt><dd>${esc(text)}</dd>`).join('')}</dl>
-        ${x.hard ? '<p class="note">Давно не занимался? Сначала 6–8 недель ходьбы или лёгкого кардио. При болезни сердца, боли в груди, обмороках или сильной одышке сначала к врачу. Закружилась голова или давит в груди: остановись.</p>' : ''}</div></section>
+      <section class="band"><div class="in"><h2>Кому и как часто</h2><dl class="terms">${[['Кому', x.who], ['Как часто', x.week], ['Если ещё тренируешься с весом', x.mix], ['Как прибавлять', x.grow]].map(([name, text]) => `<dt>${name}</dt><dd>${esc(text)}</dd>`).join('')}</dl>
+        ${x.hard ? '<p class="note">Давно без тренировок? Сначала 6–8 недель ходьбы или лёгкого кардио. При болезни сердца, боли в груди, обмороках или сильной одышке сначала к врачу. Закружилась голова или давит в груди: остановись.</p>' : ''}</div></section>
       <section class="band soft"><div class="in"><h2>Насколько это работает</h2><p>${esc(x.sense)}</p><p class="mut">Источники: ${x.src.map(([name, url]) => linkify(`[${name}](${url})`)).join(', ')}.</p></div></section></main>`;
   },
 };
 
-const FEEL = { low: 'можешь говорить фразами', mid: 'только пара слов', top: 'говорить не можешь' };
-const effort = part => part[1] === null ? (part[2] > 95 ? 'изо всех сил, на пульс не смотри' : level(part[2]) === 'low' ? 'отдышись' : 'по ощущениям, на пульс не смотри') : null;
-const length = minutes => minutes < 1 ? `${Math.round(minutes * 60)} с` : `${num(minutes < 5 ? minutes : Math.round(minutes))} мин`;
+const FEEL = { low: 'можешь говорить целыми фразами', mid: 'получается сказать только пару слов', top: 'говорить не получается' };
+const effort = part => part[1] === null ? (part[2] > 95 ? 'за пульсом не следи' : level(part[2]) === 'low' ? 'отдышись' : 'по ощущениям, за пульсом не следи') : null;
+const length = minutes => minutes < 1 ? `${Math.round(minutes * 60)} сек` : `${num(minutes < 5 ? minutes : Math.round(minutes))} мин`;
 
 /** Что за чем идёт: время, название, пульс и ощущение. */
 function parts({ plan }, age) {
   return `<ol class="parts">${plan.map(([times, list]) => `<li>${times > 1 ? `<b class="times">${times} ${times % 10 > 1 && times % 10 < 5 && (times < 10 || times > 20) ? 'раза' : 'раз'}</b>` : ''}<div>${list.map(part =>
-    `<div class="part"><i class="${level(part[2])}"></i><span><b>${length(part[0])}. ${esc(part[3])}</b><small>${part[1] === null ? effort(part) : `пульс ${pulseRange(part, age)}, ${FEEL[level(part[2])]}`}</small></span></div>`).join('')}</div></li>`).join('')}</ol>`;
+    `<div class="part"><i class="${level(part[2])}"></i><span><b>${length(part[0])}. ${esc(part[3])}</b><small>${part[1] === null ? effort(part) : `${age === null ? '' : `пульс ${pulseRange(part, age)}, `}${FEEL[level(part[2])]}`}</small></span></div>`).join('')}</div></li>`).join('')}</ol>`;
 }
 
 /** Столбики: ширина это время, высота это нагрузка. */
@@ -50,14 +53,16 @@ function chart(x) {
     at += width;
     return bar;
   }).join('');
-  return `<figure class="load-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Нагрузка по времени: ${esc(list.length > 12 ? `${list.length} отрезков` : list.map(p => p[3]).join(', '))}">${bars}</svg><figcaption><span>0</span><span>выше столбик, тяжелее работа</span><span>${Math.round(total)} мин</span></figcaption></figure>`;
+  return `<figure class="load-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Нагрузка по времени: ${esc(list.length > 12 ? plural(list.length, 'отрезок', 'отрезка', 'отрезков') : list.map(p => p[3]).join(', '))}">${bars}</svg><figcaption><span>0</span><span>чем выше столбик, тем тяжелее</span><span>${Math.round(total)} мин</span></figcaption></figure>`;
 }
 
 /** Содержимое раздела «Кардио» в базе. */
 export function cardioList(coach) {
-  const known = ageOf(coach), max = maxPulse(known ?? SAMPLE_AGE), range = (a, b) => pulseRange([0, a, b], known ?? SAMPLE_AGE);
-  return `<div class="note"><p><b>С чего начать.</b> Здоровью хватает 150 минут спокойного кардио в неделю или 75 минут тяжёлого. Начни с ходьбы, а интервалы добавь, когда 30–40 минут даются легко.</p>
-      <dl class="zones"><dt class="low">Легко</dt><dd>${range(55, 75)}</dd><dt class="mid">Тяжело, но ровно</dt><dd>${range(76, 89)}</dd><dt class="top">Очень тяжело</dt><dd>от ${Math.round(max * 0.9)}</dd></dl>
-      <p class="mut">${known ? `Пульс для возраста ${known}, средний максимум ${max}.` : `Пульс для примера, возраст ${SAMPLE_AGE}.`}</p></div>
+  const age = ageOf(coach), zones = age !== null && pulseZones(age);
+  const zone = (key, name) => `<dt class="${key}">${name}<small>${FEEL[key]}</small></dt><dd>${zones ? zones[key] : ''}</dd>`;
+  return `<div class="note"><p><b>С чего начать.</b> Для здоровья хватает 150 минут спокойного кардио в неделю: например, пять раз по полчаса. Начни с ходьбы. Когда 30–40 минут даются легко, попробуй интервалы: в них быстрые отрезки чередуются со спокойными.</p>
+      <p><b>${zones ? 'Твой пульс, ударов в минуту' : 'Как понять, что темп верный'}</b></p>
+      <dl class="zones">${zone('low', 'Легко')}${zone('mid', 'Тяжело')}${zone('top', 'Очень тяжело')}</dl>
+      <p class="mut">${zones ? limitText(age) : AGELESS}</p>${zones ? '' : profileLink}</div>
     ${Object.entries(KINDS).map(([kind, name]) => `<h3>${name}</h3><div class="cards">${cardios.items.filter(x => x.kind === kind).map(cardioButton).join('')}</div>`).join('')}`;
 }
