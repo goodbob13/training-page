@@ -1,8 +1,10 @@
 // Первый экран и помощь с выбором. Кто знает направление, сразу идёт к программам, остальным поможет «Не знаю, что выбрать».
 import { DIRECTIONS, QUESTIONS, advise, enough } from '../directions.js';
-import { SPORT, ask, button, face, header } from '../ui.js';
+import { SPORT, ask, button, face, header, portrait } from '../ui.js';
 
-const choices = (action, list) => list.map(([key, title, text]) => button(action, key, `<b>${title}</b><small>${text}</small>`)).join('');
+const choices = (action, list) => list.map(([key, title, text]) => SPORT[key]
+  ? button(action, key, `${portrait(key)}<span><b>${title}</b><small>${text}</small></span>`, { cls: 'way' })
+  : button(action, key, `<b>${title}</b><small>${text}</small>`)).join('');
 const each = field => Object.entries(DIRECTIONS).map(([key, x]) => field(key, x));
 
 /** Направление понравилось. Новому человеку остаётся пара слов о себе, остальным сразу подбор. */
@@ -63,7 +65,7 @@ export const direction = {
   focus: true,
   render({ app, params }) {
     const x = DIRECTIONS[params.sport];
-    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${SPORT[params.sport][0]}</h1><p>${x.what}</p></div>${button('agree', params.sport, 'Мне подходит', { cls: 'go' })}`)}
+    return `${header(`${app.backButton()}<div class="hero">${portrait(params.sport)}<h1 tabindex="-1">${SPORT[params.sport][0]}</h1></div><p>${x.what}</p>${button('agree', params.sport, 'Мне подходит', { cls: 'go' })}`)}
       <main><section class="band"><div class="in">${training(x)}<div><h3>Подойдёт, если</h3><p>${x.yes}</p></div><div><h3>Лучше другое, если</h3><p>${x.no}</p></div></div></section></main>`;
   },
   actions: { agree },

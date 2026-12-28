@@ -1,5 +1,7 @@
-// Всё, что касается Telegram: тема, кнопка «Назад», вибрация. В обычном браузере эти вызовы ничего не делают.
+// Всё, что касается Telegram: цвет окна, кнопка «Назад», вибрация. В обычном браузере эти вызовы ничего не делают.
 
+// Те же цвета, что в css/app.css: верх шапки, страница, меню внизу
+const TOP = '#1d2836', PAGE = '#10161f', BAR = '#151d28';
 const tg = window.Telegram?.WebApp;
 const inside = !!tg?.platform && tg.platform !== 'unknown';
 const attempt = action => { try { return action(); } catch { return undefined; } };
@@ -12,18 +14,15 @@ export const telegram = {
   get owner() { return inside ? String(tg.initDataUnsafe?.user?.id ?? '') : ''; },
 
   start() {
-    const system = matchMedia('(prefers-color-scheme: dark)');
-    const theme = () => {
-      const name = inside ? tg.colorScheme : system.matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = name;
-      const blue = name === 'dark' ? '#0a3a80' : '#0b4fb0', page = name === 'dark' ? '#0d131c' : '#ffffff';
-      if (since('6.9')) attempt(() => tg.setHeaderColor(blue));
-      if (since('6.1')) attempt(() => tg.setBackgroundColor(page));
-      if (since('7.10')) attempt(() => tg.setBottomBarColor(page));
+    if (!inside) return;
+    // Приложение всегда тёмное. Рамку окна красим под него, Telegram сбрасывает её, когда человек меняет тему
+    const paint = () => {
+      if (since('6.9')) attempt(() => tg.setHeaderColor(TOP));
+      if (since('6.1')) attempt(() => tg.setBackgroundColor(PAGE));
+      if (since('7.10')) attempt(() => tg.setBottomBarColor(BAR));
     };
-    theme();
-    if (!inside) return system.addEventListener('change', theme);
-    tg.onEvent('themeChanged', theme);
+    paint();
+    tg.onEvent('themeChanged', paint);
     attempt(() => tg.ready());
     attempt(() => tg.expand());
     if (since('7.7')) attempt(() => tg.disableVerticalSwipes()); // иначе прокрутка плана закрывает приложение

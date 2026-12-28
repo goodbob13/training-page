@@ -1,6 +1,6 @@
 // Домашние тренировки: цель, что есть дома и программа под это. Одни и те же вопросы стоят в подборе и во вкладке «Программы».
 import { GEAR, GEAR_NAMES, HOME_GOALS } from '../home.js';
-import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, plural, prose, sportAbout, sportButtons, weeks } from '../ui.js';
+import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, plural, programCard, prose, sportAbout, sportButtons, weeks } from '../ui.js';
 
 const GOALS = {
   relief: ['Рельеф', 'меньше жира, заметнее мышцы'],
@@ -57,7 +57,7 @@ export function homeFilter(coach, view, levels = true) {
   const { goal, gear = [] } = saved(coach), p = goal && coach.homeProgram({ goal, gear, level: view.level });
   return `${levels ? levelButtons(view.level) : ''}
     ${goalFacet(goal)}<div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}<p class="mut">Ничего нет? Не отмечай ничего: будет программа с весом тела.</p></div>
-    ${p ? `<h2>Твоя программа</h2><div class="pick">${button('program', p.key, `<b>${esc(p.title)}</b><small>${facts(p)}</small>`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
+    ${p ? `<h2>Твоя программа</h2><div class="pick">${programCard('program', p, `Тренировка ${p.minutes.join('–')} минут`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
 }
 
 /** Действия общие для обоих экранов. */

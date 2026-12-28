@@ -7,6 +7,8 @@ import { DIRECTIONS } from './directions.js';
 export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
   pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
   hm: ['Дома', 'снаряды или свой вес', 'домашние тренировки'] };
+/** Кто из героев стоит за направлением. */
+const PORTRAIT = { bb: 'bodibilder', up: 'brusya', pl: 'paver', cf: 'krossfit', hm: 'turnik' };
 export const LEVEL = { beginner: 'Начинающий, до года', intermediate: 'Средний, 1–5 лет', advanced: 'Продвинутый, от 5 лет' };
 export const LEVEL_SHORT = { beginner: 'начинающий', intermediate: 'средний', advanced: 'продвинутый' };
 export const FOCUS = {
@@ -96,14 +98,19 @@ export function facet(title, action, choices, active, any) {
     all.map(([key, name]) => button(action, key, name, { pressed: String(key) === String(active ?? '') })).join('')}</div></div>`;
 }
 export const more = (title, html) => `<details class="more" data-open="${esc(title)}"><summary>${title}</summary><div class="inside">${html}</div></details>`;
-export const sportButtons = (action, active) => `<div class="three sports" role="group" aria-label="Направление">${
-  Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${name}<small>${count}</small>`, { pressed: key === active })).join('')}</div>`;
+export const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src="img/art/${name}.svg" alt="">`;
+export const portrait = sport => `<span class="portrait ${sport}">${picture(PORTRAIT[sport])}</span>`;
+export const sportButtons = (action, active) => `<div class="sports" role="group" aria-label="Направление">${
+  Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${picture(PORTRAIT[key])}<b>${name}</b><small>${count}</small>`, { pressed: key === active, cls: `tile ${key}` })).join('')}</div>`;
+/** Программа в списке: название, цель и сколько раз в неделю. */
+export const programCard = (action, p, author) => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small></span>`
+  + `<span class="dd"><strong>${p.dpw}</strong>${days(p.dpw).split('\u00a0')[1]}<br>в неделю</span>`, { cls: 'prog' });
 export const sportAbout = sport => `<p class="mut">${DIRECTIONS[sport].short}</p>`; // кратко о направлении под кнопками
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;
 
-/** Синяя шапка экрана. Новогодние украшения добавляет decor.js, уже после отрисовки. */
+/** Шапка экрана. Новогодние украшения добавляет decor.js, уже после отрисовки. */
 export const header = html => `<header class="band"><div class="in">${html}</div></header>`;
-/** Экран-вопрос: синий на всю высоту. */
+/** Экран-вопрос: одна шапка на всю высоту. */
 export const ask = html => header(html).replace('class="band"', 'class="band ask"');
 
 /** Переключатель «Объяснять подробно»: план словами и с картинками или таблицей. Действие explain общее для всех экранов. */
@@ -177,7 +184,7 @@ export function heaviest(items, maxes, step) {
   return [...top.values()].slice(0, 8).map(item => ({ item, weight: workingWeight(item, item.sets, maxes, step) }));
 }
 
-/** Вес, штанга и кнопки движений в синей шапке. */
+/** Вес, штанга и кнопки движений. */
 export function barPanel(lifts, chosen, step, caption, put) {
   if (!lifts.length) return '';
   const { item, weight } = lifts[Math.min(chosen, lifts.length - 1)];
@@ -209,7 +216,7 @@ export function metconHtml(metcon, maxes, step) {
     + `<ul>${metcon.work.map(w => `<li>${fill(w, maxes, step)}</li>`).join('')}</ul>`;
 }
 
-function row(item, previous, first, maxes, step, coach) {
+function row(item, previous, first, maxes, step, coach, pictureOf) {
   if (item.metcon) {
     return `<tr><td colspan="4" class="mc"><b>Комплекс${item.metcon.label ? `. ${esc(item.metcon.label)}` : ''}</b>`
       + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}</td></tr>`;
@@ -242,7 +249,8 @@ function row(item, previous, first, maxes, step, coach) {
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
-  return `<tr><td>${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}</td><td data-l="Подходы">${sets}</td>`
+  const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}`;
+  return `<tr><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td class="s" data-l="Подходы">${sets}</td>`
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${item.rest} с</td></tr>`;
 }
 
@@ -252,11 +260,22 @@ export function aimText(item, { reps, harder }) {
   return reps ? `<small class="aim">Цель сегодня: ${reps} или больше</small>` : '';
 }
 
-/** coach нужен для сегодняшнего дня: он помнит прошлые веса и повторы. */
-export function dayTable(day, maxes, step, coach) {
+/** coach и pictureOf нужны для сегодняшнего дня: тренер помнит прошлые веса и повторы, а картинка показывает упражнение. */
+export function dayTable(day, maxes, step, coach, pictureOf) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
-  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach));
+  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
   return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+/** Цикл как штанга: за каждую пройденную неделю блин, остальные ещё пустые. */
+export function weekBar(done, total) {
+  const COLORS = ['#e02536', '#2f6fce', '#ffc21a', '#1f9d5b'], gap = Math.min(36, 292 / total), width = gap * 0.67;
+  const plates = Array.from({ length: total }, (_, i) => {
+    const height = 62 - 28 * i / Math.max(total - 1, 1), color = COLORS[i % 4];
+    const at = `x="${num(64 + i * gap)}" y="${num(35 - height / 2)}" width="${num(width)}" height="${num(height)}" rx="${num(Math.min(5, width / 4))}"`.replaceAll(',', '.');
+    return i < done ? `<rect ${at} fill="${color}" stroke="#0e1826" stroke-width="2"/>` : `<rect ${at} fill="#1b2431" stroke="${i === done ? color : '#5b6c88'}" stroke-width="1.8"${i === done ? '' : ' stroke-dasharray="4 4"'}/>`;
+  }).join('');
+  return `<figure class="weeks"><figcaption>Собрано недель: ${done} из ${total}</figcaption><svg viewBox="0 0 364 70" aria-hidden="true"><rect x="0" y="32" width="364" height="6" rx="3" fill="#b9c5d6"/><rect x="38" y="22" width="13" height="26" rx="3" fill="#b9c5d6"/>${plates}</svg></figure>`;
 }
 
 export const weekButtons = (count, active) => `<div class="row" role="group" aria-label="Недели">${

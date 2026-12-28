@@ -1,10 +1,12 @@
 // Оформление экранов: новогоднее или обычное. Накладывается после отрисовки, поэтому экраны о нём не знают.
-// Рисунки стоят в углу рядом с заголовками и внизу страницы: текст они не закрывают.
+// Рисунки стоят в углу рядом с заголовками, внизу страницы зал с окном (css/app.css, .scene): текст они не закрывают.
 
 const THEMES = {
-  ny: { heroes: ['santa', 'olen', 'gnom', 'snegovik'], things: ['elka', 'girya', 'ganteli', 'podarok'], uzor: 'uzor' },
-  zal: { heroes: ['zal-medved', 'zal-byk'], things: ['zal-ganteli', 'zal-sheyker', 'zal-bliny', 'zal-sumka', 'zal-girya'], uzor: 'zal-uzor' },
+  ny: { heroes: ['santa', 'olen', 'gnom', 'snegovik', 'moroz', 'snegurochka', 'kozel'], things: ['elka', 'girya', 'ganteli', 'podarok'] },
+  zal: { heroes: ['medved', 'byk', 'bodibilder', 'krossfit', 'paver'], things: ['zal-ganteli', 'zal-sheyker', 'zal-bliny', 'zal-sumka', 'zal-girya'] },
 };
+// Экраны, у которых есть свой герой
+const OWN = { food: 'povar', foodTopic: 'povar', cardio: 'skakalka', warmup: 'skakalka' };
 const MAX_FIGURES = 4;
 const FLAKES = 16;
 // Чем украшать раздел «Питание», если экран не назвал свои продукты
@@ -18,6 +20,7 @@ const take = (list, i) => list[i % list.length];
 export function decorate(view, festive, screen) {
   const theme = THEMES[festive ? 'ny' : 'zal'], shift = [...screen].reduce((sum, c) => (sum * 7 + c.charCodeAt(0)) % 997, 0);
   const own = view.querySelector('main')?.dataset.art?.split(' ').filter(Boolean).map(x => `food/${x}`), things = own ? [...own, ...FOOD.map(x => `food/${x}`)] : theme.things;
+  const crowded = !!view.querySelector('header :is(.look, .tile, .portrait, .win)'); // в шапке уже есть герой
   document.body.classList.toggle('festive', festive);
   drawSky(festive);
 
@@ -25,14 +28,13 @@ export function decorate(view, festive, screen) {
   for (const band of view.querySelectorAll('main .band')) {
     const title = band.querySelector(':scope > .in > h2:first-child');
     if (!title || count >= MAX_FIGURES) continue;
-    const first = !count && !band.previousElementSibling;
+    const first = !count && !band.previousElementSibling && !crowded;
     if (!first && own && count >= own.length) break; // свои рисунки кончились, случайные к тексту не подойдут
-    title.insertAdjacentHTML('afterbegin', picture(first ? take(theme.heroes, shift) : own ? own[count] : take(things, shift + count), first ? 'art hero-art' : 'art'));
+    title.insertAdjacentHTML('afterbegin', picture(first ? OWN[screen] ?? take(theme.heroes, shift) : own ? own[count] : take(things, shift + count), first ? 'art hero-art' : 'art'));
     title.classList.add('with-art');
     count++;
   }
-  const scene = `<div class="scene" aria-hidden="true"><div>${picture(take(things, own ? 0 : shift + 1), '')}${picture(take(theme.heroes, shift + 1), 'tall')}${picture(take(things, own ? 1 : shift), '')}</div></div>`;
-  (view.querySelector('.ask') ?? view).insertAdjacentHTML('beforeend', scene);
+  (view.querySelector('.ask') ?? view).insertAdjacentHTML('beforeend', '<div class="scene" aria-hidden="true"></div>');
 }
 
 /** Гирлянда и снег лежат отдельно от экрана, чтобы не начинаться заново при каждом нажатии. */

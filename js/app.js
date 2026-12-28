@@ -153,6 +153,9 @@ class App {
     }
   }
 
+  /** Дорисовывает экран, если человек ещё на нём. */
+  refresh(name) { if (this.#route.name === name) return this.render(); }
+
   need(sport) { return this.coach.catalog.load(sport); }
 
   #fail() {

@@ -1,7 +1,7 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
 import { ADULT, emptyFood } from '../food.js';
-import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, plural, read } from '../ui.js';
+import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { normResult, normSection } from './food.js';
 import { EXPERIENCE, sinceMonths } from './start.js';
@@ -21,7 +21,8 @@ export const progress = {
     if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя цикла']);
     const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
-        ${gains.length ? `<p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>` : ''}`)}<main>
+        ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
+        ${gains.length ? `<div class="win"><p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>${picture('medved')}</div>` : ''}`)}<main>
       <section class="band"><div class="in"><h2>Мои максимумы</h2><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')

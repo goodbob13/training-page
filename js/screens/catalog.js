@@ -3,7 +3,7 @@ import { options } from '../domain.js';
 import { authorsOf } from '../catalog.js';
 import { DIRECTIONS } from '../directions.js';
 import { homeActions, homeFilter } from './home.js';
-import { FOCUS, SPORT, ask, button, days, esc, facet, header, levelButtons, sportButtons, weeks } from '../ui.js';
+import { FOCUS, SPORT, ask, button, days, esc, facet, header, levelButtons, portrait, programCard, sportButtons } from '../ui.js';
 
 const SHOWN = 12;
 // Что выбрано в каждом направлении. Живёт, пока открыто приложение
@@ -12,7 +12,7 @@ const viewOf = (coach, sport) => views[sport] ??= { by: 'goal', level: coach.sta
 
 export const programButton = (p, data, action = 'program') => {
   const author = p.coach && data && authorsOf(data, p)[0];
-  return button(action, p.key, `<b>${esc(p.title)}</b><small>${days(p.dpw)} в неделю, ${weeks(p.weekCount)}${author && !p.title.includes(author.name) ? `. ${esc(author.name)}` : ''}</small>`);
+  return programCard(action, p, author && !p.title.includes(author.name) ? author.name : '');
 };
 export const goalChoices = (sport, focuses) => Object.entries(FOCUS[sport]).filter(([key]) => focuses.includes(key));
 export const dayChoices = counts => counts.map(n => [n, days(n)]);
@@ -66,7 +66,7 @@ export const list = {
 
   render({ app, params }) {
     const { sport } = params, { coach, draft } = app, view = viewOf(coach, sport), level = draft.level === 'new' ? 'beginner' : draft.level;
-    const top = `${app.backButton()}<h1 tabindex="-1">${SPORT[sport][0]}</h1><h3>Опыт тренировок</h3>${levelButtons(level)}`;
+    const top = `${app.backButton()}<div class="hero">${portrait(sport)}<h1 tabindex="-1">${SPORT[sport][0]}</h1></div><h3>Опыт тренировок</h3>${levelButtons(level)}`;
     if (!level) return ask(`${top}<p>${DIRECTIONS[sport].what}</p>`);
     Object.assign(view, { level });
     return `${header(top)}<main><section class="band"><div class="in">${sport === 'hm' ? homeFilter(coach, view, false) : byGoal(coach.catalog.sport(sport), sport, view)}</div></section></main>`;

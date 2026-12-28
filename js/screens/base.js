@@ -6,7 +6,7 @@ import { VIEWS } from '../poses.js';
 import { cardioButton, cardioList } from './cardio.js';
 import { foodButton, foodList } from './food.js';
 import { exerciseButton, muscles, play, still, thumb } from '../shapes.js';
-import { SPORT, button, days, esc, header, linkify, plural, weeks } from '../ui.js';
+import { SPORT, button, esc, header, linkify, plural, programCard } from '../ui.js';
 
 const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'], food: ['Питание', 'рацион и диеты'] };
 const HINT = { exercises: 'Например, жим лёжа', people: 'Например, Сарычев', cardio: 'Например, ходьба', food: 'Например, сушка' };
@@ -172,7 +172,7 @@ export const person = {
       <section class="band soft"><div class="in"><h2>${own ? 'В чём подход' : 'Как тренирует тренер'}</h2><div class="cx">${methods.map(m => `<div>${methods.length > 1 || !own ? `<h3>${own ? SPORT[m.sport][0] : esc(m.coach.name)}</h3>` : ''}
         <p>${esc(m.coach.cards[0][1])}</p><p>${button('method', m.ref, 'Подробный разбор', { cls: 'plain' })}</p></div>`).join('')}</div></div></section>
       <section class="band"><div class="in"><h2>Программы по мотивам</h2>${programs.length
-    ? `<div class="pick">${programs.map(p => button('program', p.key, `<b>${esc(p.title)}</b><small>${days(p.dpw)} в неделю, ${weeks(p.weekCount)}</small>`)).join('')}</div>
+    ? `<div class="pick">${programs.map(p => programCard('program', p)).join('')}</div>
         <p class="mut">Программы составили мы по открытым материалам. Это не копия авторских планов.</p>`
     : '<p>Отдельной программы пока нет: открытых сведений о методике мало.</p>'}</div></section>
       ${x.ties.length ? `<section class="band"><div class="in"><h2>С кем связан этот человек</h2>${list(x.ties.map(id => people.get(id)), personButton)}</div></section>` : ''}</main>`;
