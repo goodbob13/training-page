@@ -5,6 +5,12 @@ import { ESTIMATED, DERIVED } from '../coach.js';
 
 const isTime = lift => lift === 'row' || lift === 'run';
 
+/** Максимум человека. Цифры для примера в поля не подставляем: их легко принять за свои. */
+function known(coach, lift) {
+  const info = coach.maxInfo(lift);
+  return info.source === 'sample' ? { value: null, source: null } : info;
+}
+
 /** Синяя шапка: выбранное движение на штанге. */
 export function liftHeader({ app, params }, lifts, title, subtitle = '') {
   const strength = lifts.filter(isStrength), { coach } = app;
@@ -28,8 +34,8 @@ function onBar({ app, params }) {
 export function liftFields({ app, params }, lifts) {
   params.drafts ??= {};
   return `<div class="lifts">${lifts.map(lift => {
-    const { value, source } = app.coach.maxInfo(lift), saved = params.drafts[lift] ?? {};
-    const guess = !value || source === ESTIMATED || source === DERIVED || source === 'sample';
+    const { value, source } = known(app.coach, lift), saved = params.drafts[lift] ?? {};
+    const guess = !value || source === ESTIMATED || source === DERIVED;
     const field = (part, label, current, mode) => `<label>${label}<input id="${lift}-${part}" data-lift="${lift}" data-part="${part}" inputmode="${mode}" autocomplete="off" value="${esc(saved[part] ?? (guess ? '' : current))}" placeholder="${guess && value ? esc(current) : ''}"></label>`;
     const fields = isTime(lift) ? field('w', 'Лучшее время, мин:с', value ? clock(value) : '', 'text')
       : isReps(lift) ? field('w', 'Строгих повторов за подход', value ? Math.round(value) : '', 'numeric')
@@ -42,8 +48,8 @@ function result(app, params, lift) {
   const value = draft(params, lift), saved = params.drafts?.[lift];
   if (value) return `Максимум ${maxText(lift, value)}`;
   if (saved?.w) return mistake(lift);
-  const known = app.coach.maxInfo(lift);
-  return known.value ? `${maxText(lift, known.value)}, ${SOURCE[known.source]}` : 'Не введён, можно оставить пустым';
+  const { value: now, source } = known(app.coach, lift);
+  return now ? `${maxText(lift, now)}, ${SOURCE[source]}` : 'Не введён, можно оставить пустым';
 }
 
 function mistake(lift) {
@@ -67,7 +73,7 @@ function draft(params, lift) {
 export function commitLifts({ app, params }, only) {
   const { coach } = app, texts = [];
   for (const lift of only ? [only] : Object.keys(params.drafts ?? {})) {
-    const value = draft(params, lift), before = coach.maxInfo(lift).value;
+    const value = draft(params, lift), before = known(coach, lift).value;
     if (!value || params.done?.[lift] === value) continue;
     const plan = weekWeights(coach, lift);
     coach.enterMax(lift, value);

@@ -128,6 +128,7 @@ dd { margin: 0; }
 
 /* ---------- Анкета, итоги ---------- */
 .ask { min-height: calc(100vh - var(--safe-bottom)); display: grid; align-items: start; }
+body:not(.focus) .ask { min-height: calc(100vh - var(--nav) - var(--safe-bottom)); }
 .ask .in { margin-top: 0; width: 100%; }
 .ask .face { width: 120px; height: 120px; }
 .ask .answers { display: grid; gap: 8px; max-width: 640px; }
@@ -266,3 +267,53 @@ main .fields input { background: var(--bg); color: var(--ink); }
 .gear button[aria-pressed=true]::after { opacity: 1; }
 .gear button[aria-pressed=true]::before { content: ''; position: absolute; top: 50%; right: 17px; width: 7px; height: 12px; margin-top: -9px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); }
 td small.aim { color: var(--good); font-weight: 600; }
+
+/* ---------- Первый экран и помощь с выбором ---------- */
+.nb { white-space: nowrap; }
+.ask .answers button { min-height: 52px; padding: 9px 14px; }
+.ask .answers button b { display: block; font-weight: 600; }
+.ask .answers button small { margin-top: 2px; font-size: 15px; line-height: 1.4; opacity: .92; }
+.ask .answers > p { margin-top: 6px; }
+.ask .answers .pair button { text-align: center; }
+.ask .answers .help, .ask .answers .go { background: var(--gold); border-color: var(--gold); color: var(--dark); font: 800 23px/1.1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; text-align: center; }
+.ask .answers .help small { margin-top: 4px; font: 500 15px/1.35 'Golos Text', sans-serif; opacity: 1; }
+.ask .answers .go { margin-top: 6px; min-height: 56px; }
+.part-of { display: flex; gap: 6px; max-width: 640px; }
+.part-of i { flex: 1; height: 6px; border-radius: 3px; background: #ffffff40; }
+.part-of .on { background: var(--gold); }
+
+/* ---------- Программа и план простыми словами ---------- */
+.does { display: grid; gap: 14px; }
+.does div { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.does svg { width: 34px; height: 34px; fill: none; stroke: var(--link); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.does b { display: block; font-weight: 600; }
+.does small { display: block; font-size: 16px; color: var(--mut); }
+.road { max-width: 760px; }
+.road div { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.road b { font: 800 24px/1.1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; color: var(--link); }
+.road small { display: block; font-weight: 400; font-family: 'Golos Text', sans-serif; }
+.w1 { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; max-width: 760px; }
+.w1 .bar { padding: 8px; border-radius: 8px; background: var(--blue); }
+.w1 .big { font-size: 34px; }
+.switch { display: grid; grid-template-columns: 1fr 52px; gap: 12px; align-items: center; width: 100%; max-width: 640px; padding: 12px 14px; border-radius: 10px; }
+.switch b { font-weight: 600; }
+.switch i { position: relative; width: 52px; height: 30px; border-radius: 15px; background: #8794a8; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked=true] i { background: var(--link); }
+.switch[aria-checked=true] i::after { transform: translateX(22px); }
+.exs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; }
+.ex { display: grid; grid-template-rows: auto 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ex .t { display: flex; gap: 14px; align-items: center; padding: 12px; }
+.ex .thumb { flex: none; width: 104px; height: 104px; }
+.ex h3 { font-size: 23px; }
+@media (max-width: 350px) { .ex .t { gap: 10px; } .ex .thumb { width: 84px; height: 84px; } .ex h3 { font-size: 21px; } }
+.ex .do { margin-top: 6px; font-size: 17px; font-weight: 600; }
+.ex dl { grid-template-columns: 64px 1fr; gap: 8px 10px; align-content: start; padding: 0 12px 12px; }
+.ex dt { font-size: inherit; }
+.ex .aim { display: block; padding: 0 12px 12px; font-size: 16px; font-weight: 600; color: var(--link); }
+.ex .how { width: 100%; border-width: 1px 0 0; border-radius: 0; text-align: center; font-weight: 600; color: var(--link); }
+.ex .work { display: grid; gap: 10px; align-content: start; padding: 0 12px 14px; }
+.term { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; text-decoration: underline dotted var(--link) 2px; text-underline-offset: 4px; }
+.dots { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--mut); }
+.dots i { width: 18px; height: 18px; border-radius: 50%; background: var(--link); }
+.dots .no { border: 2px dashed var(--mut); background: none; }

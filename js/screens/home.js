@@ -1,7 +1,6 @@
 // Домашние тренировки: цель, что есть дома и программа под это. Одни и те же вопросы стоят в подборе и во вкладке «Программы».
-import { LEVELS } from '../domain.js';
 import { GEAR, GEAR_NAMES, HOME_GOALS } from '../home.js';
-import { FOCUS, LEVEL, LEVEL_SHORT, button, days, esc, face, facet, header, kg, plural, prose, sportButtons, weeks } from '../ui.js';
+import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, plural, prose, sportAbout, sportButtons, weeks } from '../ui.js';
 
 const GOALS = {
   relief: ['Рельеф', 'меньше жира, заметнее мышцы'],
@@ -31,8 +30,6 @@ export function homePick({ app, params }) {
   return { goal: askGoal, gear: askGear, program: advice }[step](app, goal, gear ?? []);
 }
 
-const ask = html => header(html).replace('class="band"', 'class="band ask"');
-
 const askGoal = app => ask(`<div class="hero">${face(app.festive)}<div><p>Тренировки дома</p><h1 tabindex="-1">Какая у тебя цель?</h1></div></div>
   <div class="answers">${HOME_GOALS.map(x => button('homeGoal', x, `${GOALS[x][0]}<small>${GOALS[x][1]}</small>`)).join('')}</div>
   <p>Занимаешься в зале? Выбери направление:</p>${sportButtons('sport', 'hm')}`);
@@ -47,7 +44,7 @@ function advice(app, goal, gear) {
   return `${header(`<div class="hero">${face(app.festive)}<div><p>Советую программу для дома</p><h1 tabindex="-1">${esc(p.title)}</h1></div></div>
       <p>${esc(p.goal)}. ${upper(facts(p))}.</p>${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
       <div>${button('details', p.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`)}<main>
-    <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', 'hm')}${goalFacet(goal)}
+    <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', 'hm')}${sportAbout('hm')}${goalFacet(goal)}
       <div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}</div></div></section>
     <section class="band soft"><div class="in"><h2>Почему такая программа</h2>${prose(p.about)}${p.cards.filter(([title]) => title !== 'Как прибавлять').map(([title, text]) => `<div><h3>${esc(title)}</h3>${prose(text)}</div>`).join('')}
       <p>Уровень по анкете: ${who}. ${button('go', 'profile', 'Изменить анкету', { cls: 'plain' })}</p>
@@ -55,9 +52,10 @@ function advice(app, goal, gear) {
 }
 
 // ---------- Вкладка «Программы» ----------
-export function homeFilter(coach, view) {
+/** levels: показать выбор уровня, если его нет выше на экране. */
+export function homeFilter(coach, view, levels = true) {
   const { goal, gear = [] } = saved(coach), p = goal && coach.homeProgram({ goal, gear, level: view.level });
-  return `<div class="three" role="group" aria-label="Уровень">${LEVELS.map(x => { const [name, years] = LEVEL[x].split(', '); return button('level', x, `${name}<small>${years}</small>`, { pressed: x === view.level }); }).join('')}</div>
+  return `${levels ? levelButtons(view.level) : ''}
     ${goalFacet(goal)}<div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}<p class="mut">Ничего нет? Не отмечай ничего: будет программа с весом тела.</p></div>
     ${p ? `<h2>Твоя программа</h2><div class="pick">${button('program', p.key, `<b>${esc(p.title)}</b><small>${facts(p)}</small>`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
 }
@@ -81,6 +79,28 @@ export const homeActions = {
     params.homeStep = null;
     app.coach.saveWishes({ home: { goal, gear } });
     return app.render({ top: true });
+  },
+};
+
+/** «Не знаю, что выбрать», дальше дома: что есть и что важнее, одним экраном. Рельеф отмечен заранее. */
+export const homeGear = {
+  focus: true,
+  open: ({ app }) => { const { goal, gear } = saved(app.coach); app.coach.saveWishes({ home: { goal: goal ?? 'relief', gear: gear ?? [] } }); },
+
+  render({ app }) {
+    const { goal, gear } = saved(app.coach);
+    return ask(`${app.backButton()}<h1 tabindex="-1">Что есть дома?</h1><p>Отметь всё, что есть. Ничего нет? Составлю программу с весом тела.</p>${gearChecks(gear)}
+      <h3>Что важнее?</h3><div class="answers">${HOME_GOALS.map(x => button('homeGoal', x, `<b>${GOALS[x][0]}</b><small>${GOALS[x][1]}</small>`, { pressed: x === goal })).join('')}</div>
+      ${button('homeShow', '', 'Показать программу', { cls: 'go' })}`);
+  },
+
+  actions: {
+    homeGear: (context, name) => homeActions.homeGear(context, name),
+    homeGoal: ({ app }, goal) => { app.coach.saveWishes({ home: { ...saved(app.coach), goal } }); return app.render(); },
+    homeShow: async ({ app }) => {
+      await app.need('hm');
+      return app.push('program', { key: app.coach.homeProgram(saved(app.coach)).key, plain: true });
+    },
   },
 };
 

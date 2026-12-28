@@ -90,6 +90,12 @@ export class Coach {
     return value ? { value, source: ESTIMATED } : { value: null, source: null };
   }
 
+  /** Все силовые максимумы программы человек ввёл или проверил сам, прикидывать нечего. */
+  knowsMaxes(program) {
+    const lifts = program.maxes.filter(x => d.STRENGTH.includes(x));
+    return lifts.length > 0 && lifts.every(x => this.state.maxes[x] && !GUESSED.includes(this.state.maxes[x].source));
+  }
+
   /** Все максимумы для расчёта плана, включая прикидки. */
   shownMaxes() {
     const lifts = [...d.STRENGTH, ...d.BENCHMARKS];

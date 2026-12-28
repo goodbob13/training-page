@@ -1,7 +1,9 @@
 // Страница программы и страница тренера. Порядок один: что делать, сам план, а подробности внизу и свёрнуты.
-import { LIMITS } from '../domain.js';
-import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, more, num, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
+import { LIMITS, STRENGTH } from '../domain.js';
+import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, more, num, plural, prose, read, readTime, warmupButton, weekButtons, weeks } from '../ui.js';
 import { authorsOf, sportOf } from '../catalog.js';
+import { plainProgram } from '../directions.js';
+import { choose } from './start.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
   clean: 'Взятие, кг', snatch: 'Рывок, кг', pushup: 'Отжимания, раз', pullup: 'Подтягивания, раз', dip: 'Брусья, раз', row: '2 км гребли, мин:с', run: '5 км бега, мин:с' };
@@ -13,13 +15,15 @@ export const program = {
 
   render(context) {
     const { app, params } = context, { coach } = app, p = coach.catalog.get(params.key), data = coach.catalog.sport(p.sport);
-    const mine = coach.state.cycle?.program === p.key, authors = authorsOf(data, p);
+    const mine = coach.state.cycle?.program === p.key, authors = authorsOf(data, p), plain = params.plain && plainProgram(p);
     params.week ??= mine ? coach.state.cycle.week : 0;
-    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p>${authors.length ? `<p class="by">По мотивам: ${authors.map(c => button('who', c.id, esc(c.name), { cls: 'plain' })).join(', ')}</p>` : ''}</div>
-        <div class="tiles small">${[[p.dpw, days(p.dpw).split('\u00a0')[1] + ' в неделю'], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), 'минут']]
+    const title = plain ? `<div>${mine ? '' : '<p>Советую программу</p>'}<h1 tabindex="-1">${esc(plain.title)}</h1></div><p>${esc(plain.lead)}</p>`
+      : `<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p>${authors.length ? `<p class="by">По мотивам: ${authors.map(c => button('who', c.id, esc(c.name), { cls: 'plain' })).join(', ')}</p>` : ''}</div>`;
+    return `${header(`${app.backButton()}${title}
+        <div class="tiles small">${[[p.dpw, `${plain ? plural(p.dpw, 'раз', 'раза', 'раз').split('\u00a0')[1] : days(p.dpw).split('\u00a0')[1]} в неделю`], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), 'минут']]
     .map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
-        ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, 'Выбрать эту программу', { cls: 'go' })}`)}
-      <main><section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>
+        ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, plain ? 'Начать заниматься' : 'Выбрать эту программу', { cls: 'go' })}`)}
+      <main>${plain ? inPlainWords(p, plain) : `<section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>`}
       <section class="band soft"><div class="in"><h2>Программа тренировок</h2>
         ${weekButtons(p.weekCount, params.week)}<div id="onbar" class="blue">${onBar(context, p)}</div>${maxFields(coach, p)}
         <div class="days" id="days">${weekPlan(coach, p, params.week)}</div></div></section>
@@ -29,7 +33,7 @@ export const program = {
   actions: {
     week: ({ app, params }, n) => { params.week = +n; app.render(); },
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
-    take: ({ app }, key) => app.coach.state.user ? app.push('setup', { key }) : (app.toast('Сначала пять коротких вопросов'), app.open('welcome')),
+    take: ({ app }, key) => choose(app, key),
     author: ({ app, params }, id) => app.push('author', { sport: sportOf(params.key), id }),
     who: ({ app, params }, id) => app.push('person', { ref: `${sportOf(params.key)}:${id}` }),
   },
@@ -48,6 +52,23 @@ export const program = {
     },
   },
 };
+
+// ---------- Простыми словами ----------
+const ICONS = {
+  bar: '<path d="M4 17h26M9 10v14M25 10v14M5 13v8M29 13v8"/>', move: '<circle cx="17" cy="7" r="3.5"/><path d="M17 11v9M17 13l-8 4M17 13l8 4M17 20l-5 9M17 20l5 9"/>',
+  ask: '<path d="M5 6h24v17H16l-6 6v-6H5z"/><path d="m12 14 4 4 7-8"/>', warm: '<path d="M17 4c1 6 8 8 8 16a8 8 0 0 1-16 0c0-4 3-5 4-9 2 1 3 3 3 5 2-3 2-8 1-12z"/>',
+};
+
+function inPlainWords(p, { road }) {
+  const load = p.sport === 'hm' ? ['Скажу, сколько раз', 'и когда упражнение пора усложнить'] : p.maxes.some(x => STRENGTH.includes(x)) ? ['Посчитаю вес', 'и покажу, какие блины надеть на штангу']
+    : ['Подскажу вес', 'запиши его после тренировки, и в следующий раз я скажу, пора ли прибавить'];
+  const does = [['bar', ...load], ['move', 'Покажу каждое упражнение', 'движущейся картинкой, с частыми ошибками'], ['warm', 'Соберу разминку', 'под упражнения этого дня'], ['ask', 'Спрошу, получилось ли', 'и подстрою следующие тренировки']];
+  return `<section class="band"><div class="in"><h2>Что я сделаю за тебя</h2><div class="does">${does.map(([icon, title, text]) =>
+    `<div><svg viewBox="0 0 34 34" aria-hidden="true">${ICONS[icon]}</svg><p><b>${title}</b><small>${text}</small></p></div>`).join('')}</div></div></section>
+    <section class="band"><div class="in"><h2>Как пройдут ${weeks(p.weekCount)}</h2><div class="road">${road.map(([number, text]) =>
+    `<div><b>${number}<small>${number.includes('–') ? 'недели' : 'неделя'}</small></b><p>${text}</p></div>`).join('')}</div>
+      <p class="mut">В каталоге эта программа называется «${esc(p.title)}». План по дням и подробности ниже, читать их сейчас не обязательно.</p></div></section>`;
+}
 
 function howTo(p) {
   const steps = p.sport === 'hm' ? [p.about, `Расписание: ${p.schedule}.`, p.maxes.length ? 'Повторы в основных движениях уже посчитаны от твоих максимумов.' : '',

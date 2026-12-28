@@ -1,6 +1,7 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
 import { BAR, REP_LIFTS, STRENGTH, targetReps, usesMax, workingWeight } from './domain.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
+import { DIRECTIONS } from './directions.js';
 
 // ---------- Слова ----------
 export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
@@ -81,6 +82,12 @@ export function button(action, value, html, { pressed, cls = '' } = {}) {
   return `<button type="button" data-do="${action}" data-v="${esc(value ?? '')}"${cls ? ` class="${cls}"` : ''}`
     + `${pressed === undefined ? '' : ` aria-pressed="${!!pressed}"`}>${html}</button>`;
 }
+/** Уровни рядом, в каждом стаж. */
+export const levelButtons = active => `<div class="three" role="group" aria-label="Опыт тренировок">${Object.entries(LEVEL).map(([key, text]) => {
+  const [name, years] = text.split(', ');
+  return button('level', key, `${name}<small>${years}</small>`, { pressed: key === active });
+}).join('')}</div>`;
+export const sexButtons = active => `<div class="pair" role="group" aria-label="Пол">${button('sex', 'male', 'Мужчина', { pressed: active === 'male' })}${button('sex', 'female', 'Женщина', { pressed: active === 'female' })}</div>`;
 /** Ряд переключателей. Если выбирать не из чего, ряда нет: лишние кнопки только мешают. choices: [[ключ, подпись], …]. */
 export function facet(title, action, choices, active, any) {
   if (choices.length < 2) return '';
@@ -91,10 +98,17 @@ export function facet(title, action, choices, active, any) {
 export const more = (title, html) => `<details class="more" data-open="${esc(title)}"><summary>${title}</summary><div class="inside">${html}</div></details>`;
 export const sportButtons = (action, active) => `<div class="three sports" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${name}<small>${count}</small>`, { pressed: key === active })).join('')}</div>`;
+export const sportAbout = sport => `<p class="mut">${DIRECTIONS[sport].short}</p>`; // кратко о направлении под кнопками
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;
 
 /** Синяя шапка экрана. Новогодние украшения добавляет decor.js, уже после отрисовки. */
 export const header = html => `<header class="band"><div class="in">${html}</div></header>`;
+/** Экран-вопрос: синий на всю высоту. */
+export const ask = html => header(html).replace('class="band"', 'class="band ask"');
+
+/** Переключатель «Объяснять подробно»: план словами и с картинками или таблицей. Действие explain общее для всех экранов. */
+export const explainSwitch = ({ explain }) => `<button type="button" class="switch" role="switch" aria-checked="${!!explain}" data-do="explain"><span><b>Объяснять подробно</b><small>${
+  explain ? 'План словами и с картинками' : 'Сейчас план коротко, таблицей'}</small></span><i></i></button>`;
 
 // ---------- Штанга ----------
 // [кг, высота, толщина, цвет]
@@ -175,8 +189,8 @@ export function barPanel(lifts, chosen, step, caption, put) {
 
 // ---------- План дня ----------
 /** Кнопка «Разминка» перед планом дня. Разминку под этот день собирает экран warmup. */
-export const warmupButton = (program, week, day) => program.weeks[week].days[day].items.length
-  ? `<div>${button('warmup', `${program.key}/${week}/${day}`, 'Разминка')}</div>` : '';
+export const warmupButton = (program, week, day, text = 'Разминка') => program.weeks[week].days[day].items.length
+  ? `<div>${button('warmup', `${program.key}/${week}/${day}`, text)}</div>` : '';
 
 /** Подставляет вес и темп: {clean*55} → «65 кг», {row+6} → «2:06 на 500 м». {@Название} становится кнопкой с техникой. */
 export function fill(text, maxes, step) {
@@ -233,7 +247,7 @@ function row(item, previous, first, maxes, step, coach) {
 }
 
 /** Чего добиваться сегодня в домашнем упражнении и когда пора его усложнить. */
-function aimText(item, { reps, harder }) {
+export function aimText(item, { reps, harder }) {
   if (harder) return `<small class="aim">${reps ? `В прошлый раз вышел верх. Теперь труднее, начни с ${reps}` : 'Стало легко? Сделай труднее'}. ${esc(item.harder)}</small>`;
   return reps ? `<small class="aim">Цель сегодня: ${reps} или больше</small>` : '';
 }
