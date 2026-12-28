@@ -76,12 +76,14 @@
 .part .top { background: var(--hard); }
 .terms { display: block; max-width: 760px; }
 .terms dd { margin-bottom: 14px; }
-.zones { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.zones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; margin: 0; }
 .zones dt { padding-left: 10px; border-left: 4px solid; font-weight: 600; }
 .zones dt.low { border-color: var(--low); }
 .zones dt.mid { border-color: var(--mid); }
-.zones dt.top { border-color: var(--hard); }
-.zones dd { margin: 0; }
+.zones dt.top { display: block; min-height: 0; font-size: 14px; border-color: var(--hard); }
+.zones dt small { display: block; font-weight: 400; color: var(--mut); }
+.zones dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tip .row button { flex: 1 1 auto; }
 
 /* ---------- Схемы упражнений ---------- */
 .fig { --body: #dbe4f0; --edge: #24364f; --far: #aebdd1; display: block; width: 100%; height: auto; }

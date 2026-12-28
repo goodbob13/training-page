@@ -38,7 +38,7 @@ export function liftFields({ app, params }, lifts) {
     const guess = !value || source === ESTIMATED || source === DERIVED;
     const field = (part, label, current, mode) => `<label>${label}<input id="${lift}-${part}" data-lift="${lift}" data-part="${part}" inputmode="${mode}" autocomplete="off" value="${esc(saved[part] ?? (guess ? '' : current))}" placeholder="${guess && value ? esc(current) : ''}"></label>`;
     const fields = isTime(lift) ? field('w', 'Лучшее время, мин:с', value ? clock(value) : '', 'text')
-      : isReps(lift) ? field('w', 'Строгих повторов за подход', value ? Math.round(value) : '', 'numeric')
+      : isReps(lift) ? field('w', 'Сколько раз за один подход', value ? Math.round(value) : '', 'numeric')
         : `<div class="two">${field('w', 'Вес, кг', num(half(value)), 'decimal')}<span>×</span>${field('r', 'Повторы', 1, 'numeric')}</div>`;
     return `<div class="lift${lift === params.lift ? ' on' : ''}" data-box="${lift}"><h3>${LIFT[lift]}</h3>${fields}<small class="mut" id="${lift}-out">${result(app, params, lift)}</small></div>`;
   }).join('')}</div>`;
@@ -130,11 +130,11 @@ export const maxes = {
     const all = [...STRENGTH, ...BENCHMARKS], main = all.filter(x => needed.includes(x) || coach.state.maxes[x]);
     const rest = all.filter(x => !main.includes(x));
     return `${liftHeader(context, all, 'Мои максимумы')}<main><section class="band"><div class="in">
-      <p>Введи лучший подход: вес и повторы до отказа. 100 × 5 я сам пересчитаю в разовый максимум, и все веса программы изменятся сразу. Оставался повтор в запасе? Прибавь его к повторам.</p>
-      ${coach.athlete?.minor ? '<p>Тебе нет 18: вместо разового максимума лучше чистый подход на 3–8 повторов.</p>' : ''}
+      <p>Максимум это самый большой вес, который ты можешь поднять один раз. Проверять его не обязательно: введи свой лучший подход, например 100 кг на 5 раз, и я посчитаю максимум сам. Веса в программе сразу изменятся.</p>
+      ${coach.athlete?.minor ? '<p>Тебе нет 18: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.</p>' : ''}
       ${liftFields(context, main)}
-      ${rest.length ? `<details><summary>Другие движения и тесты</summary>${liftFields(context, rest)}</details>` : ''}
-      <p class="mut">Бери реальный вес с чистой техникой: завышенный максимум ломает цикл.</p></div></section></main>`;
+      ${rest.length ? `<details><summary>Другие упражнения</summary>${liftFields(context, rest)}</details>` : ''}
+      <p class="mut">Вводи только то, что получается без ошибок в технике. Если завысить цифру, веса в программе окажутся слишком тяжёлыми.</p></div></section></main>`;
   },
 
   leave: context => commitLifts(context),
