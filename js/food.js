@@ -1,5 +1,7 @@
 // Питание: разделы базы и личная норма калорий и БЖУ. Чистый расчёт, без экрана.
 
+import { dietOf, pauseOf } from './diets.js';
+
 /** Разделы: [название, короткая подпись, рисунок, вступление]. */
 export const TOPICS = {
   racion: ['Как составить рацион', 'с чего начать', 's-racion', 'Порядок простой: калории, белок, овощи и крупы, и только потом всё остальное.'],
@@ -31,10 +33,10 @@ export const GOAL_NOTES = { gain: 'больше мышц', keep: 'вес на м
 /**
  * target и by: желаемый вес и день, к которому он нужен. adjust: поправка по весам, ккал. since: с какого дня действует нынешняя цифра,
  * fresh: это новая цель, а не поправка. log: как менялась норма [[день, было, стало, почему], …].
- * split: разные дни. meals, avoid, menu, today: еда на день, см. js/menu.js.
+ * diet, dietSince: выбранная диета из js/diets.js и с какого дня. split: разные дни. meals, avoid, menu, today: еда на день, см. js/menu.js.
  */
 export const emptyFood = () => ({ height: null, activity: 'mid', goal: 'keep', careful: false,
-  target: null, by: null, adjust: 0, since: null, fresh: true, log: [], split: false, meals: null, avoid: [], menu: null, today: null });
+  diet: null, dietSince: null, target: null, by: null, adjust: 0, since: null, fresh: true, log: [], split: false, meals: null, avoid: [], menu: null, today: null });
 export const KCAL_PER_KG = 7700; // запас энергии в килограмме жира; прогноз с ним примерный
 
 const SURPLUS = { beginner: 0.15, intermediate: 0.1, advanced: 0.05 };
@@ -42,6 +44,7 @@ const PROTEIN = { gain: 1.8, keep: 1.6, cut: 2 }; // г на кг веса
 const FAT_SHARE = 0.27, FAT_MIN = 0.8;            // доля калорий и г на кг
 const MAX_DEFICIT = 500, FLOOR = 1200, OLDER = 65;
 const LOW_BMI = 18.5, HIGH_BMI = 30;
+const LEAST_CARBS = 100;                          // г: жирная диета не вытесняет углеводы совсем, если это не кето
 const MIN_SHIFT = 100;                            // ккал: меньше этого на весах не увидеть
 
 // Средняя потребность детей и подростков по МР 2.3.1.0253-21: [до какого возраста, ккал, белки, жиры, углеводы]
@@ -58,7 +61,7 @@ const round = (value, step) => Math.round(value / step) * step;
 /**
  * Норма человека {sex, age, weight, level} при настройках food.
  * kind: young (средняя цифра для возраста, без целей), careful (не считаем), empty (нет роста), thin (сушку не считаем), norm.
- * keep: сколько уходит за день, с поправкой по весам. pace: как должен меняться вес, кг в неделю. today нужен, если задан срок.
+ * keep: сколько уходит за день, с поправкой по весам. pace: как должен меняться вес, кг в неделю. pause: неделя на поддержании по диете с перерывами. today нужен, если задан срок.
  */
 export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   if (food.careful) return { kind: 'careful' };
@@ -73,7 +76,8 @@ export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   const rest = restEnergy({ sex, age, weight }, food.height), adjust = food.adjust ?? 0, keep = Math.max(rest * ACTIVITY[food.activity][0] + adjust, rest);
   let kcal = keep;
   if (food.goal === 'gain') kcal = keep + unhurried(keep * SURPLUS[level], weight, food, today);
-  if (food.goal === 'cut') {
+  const diet = dietOf(food), pause = pauseOf(food, today);
+  if (food.goal === 'cut' && !pause?.on) {
     const share = age >= OLDER ? 0.1 : bmi < 25 ? 0.15 : 0.2;
     kcal = Math.min(keep, Math.max(keep - unhurried(Math.min(keep * share, MAX_DEFICIT), weight, food, today), rest, FLOOR));
   }
@@ -81,8 +85,9 @@ export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   kcal = round(kcal, 10);
   // При большом лишнем весе белок и жиры считаем не от всего веса: жировая ткань их почти не требует
   const lean = bmi > HIGH_BMI ? 25 * square + (weight - 25 * square) / 4 : weight;
-  const protein = round(lean * PROTEIN[food.goal], 5), fat = round(Math.max(lean * FAT_MIN, kcal * FAT_SHARE / 9), 5);
-  return { kind: 'norm', kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi, pace };
+  const protein = round(lean * Math.max(PROTEIN[food.goal], diet?.protein ?? 0), 5), fats = grams => Math.max(lean * FAT_MIN, (kcal - protein * 4 - grams * 4) / 9);
+  const fat = round(diet?.carbs ? fats(kcal * diet.carbs / 4) : Math.min(Math.max(lean * FAT_MIN, kcal * (diet?.fat ?? FAT_SHARE) / 9), fats(LEAST_CARBS)), 5);
+  return { kind: 'norm', pause, kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi, pace };
 }
 
 /** Если до срока далеко, хватит меньшего избытка или дефицита. Больше обычного не даём: срок сдвинется, зато без вреда. */

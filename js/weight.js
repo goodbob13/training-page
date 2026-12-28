@@ -49,12 +49,14 @@ export function pace(weights) {
 /**
  * Сверка веса с целью. kind:
  * wait: данных мало, need это сколько ещё дней ждать, left сколько ещё записей;
- * ok: всё по плану; unsure: похоже на расхождение, но записей пока мало, чтобы менять норму; change: предложение прибавить или убрать step ккал; stuck: дальше менять цифру нечестно.
+ * pause: неделя на поддержании, вес не сверяем; ok: всё по плану; unsure: похоже на расхождение, но записей пока мало, чтобы менять норму; change: предложение прибавить или убрать step ккал; stuck: дальше менять цифру нечестно.
  */
 export function check(person, food, weights, today) {
   const norm = foodNorm(person, food, today);
   if (norm.kind !== 'norm') return null;
-  const from = Math.max((food.since ?? 0) + (food.fresh ? SETTLE : 0), today - WINDOW), used = weights.filter(([day]) => day >= from);
+  const { pause } = norm;
+  if (pause?.on) return { kind: 'pause', day: pause.end };
+  const from = Math.max((food.since ?? 0) + (food.fresh ? SETTLE : 0), today - WINDOW, pause?.before ? pause.before + SETTLE : 0), used = weights.filter(([day]) => day >= from);
   const span = person.sex === 'female' && person.age < 50 ? SPAN_CYCLE : SPAN, first = used[0]?.[0] ?? Math.max(from, today);
   const ready = used.length >= 3 && used.at(-1)[0] - first >= span;
   if (!ready) return { kind: 'wait', days: Math.max(0, first + span - today), left: Math.max(1, 3 - used.length) };
@@ -86,6 +88,7 @@ export function forecast(person, food, today) {
   let { weight } = person;
   for (let week = 1; week <= HORIZON; week++) {
     const norm = foodNorm({ ...person, weight }, food, today + (week - 1) * WEEK);
+    if (norm.pause?.on) { path.push([today + week * WEEK, weight]); continue; }
     if (norm.kind !== 'norm' || Math.abs(norm.pace) < 0.01) return { path, day: null };
     const next = weight + norm.pace;
     if (down ? next <= food.target : next >= food.target) {
