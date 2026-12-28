@@ -14,15 +14,19 @@ export class Diet {
   get #state() { return this.coach.state; }
   get today() { return dayOf(this.coach.now()); }
   get weights() { return this.#state.weights; }
+  /** Видна ли вкладка «Питание». Скрыта: настройки ждут, но нигде не показываются. */
+  get shown() { return this.#state.prefs.foodTab !== false; }
+  show(on) { this.#state.prefs.foodTab = on; this.coach.store.save(); }
+
   /** Настройки нормы или null, если расчёт выключен. */
-  get food() { return this.#state.food && { ...emptyFood(), ...this.#state.food }; }
+  get food() { return this.shown && this.#state.food ? { ...emptyFood(), ...this.#state.food } : null; }
   /** Человек со сглаженным весом: норма не прыгает от воды и ужина. */
   get person() {
     const { athlete, level } = this.coach;
     return athlete && { ...athlete, level, weight: trendWeight(this.weights) ?? athlete.weight };
   }
   /** Следить за весом предлагаем только взрослым и не в особом случае. */
-  get watches() { return !!this.person && this.person.age >= ADULT && !this.food?.careful; }
+  get watches() { return !!this.person && this.person.age >= ADULT && !this.#state.food?.careful; }
 
   get norm() { return this.food && this.person && foodNorm(this.person, this.food, this.today); }
   get on() { return this.norm?.kind === 'norm'; }
@@ -104,6 +108,7 @@ export class Diet {
     if (!this.on || !this.divides || this.diet?.carbs) return null;
     return splitNorm(this.norm, this.trainings, this.diet?.swing, !!this.diet?.swing);
   }
+  /** Делит ли человек дни сам или за него это делает диета. */
   get divides() { return this.food.split || !!this.diet?.swing; }
 
   /** Сегодня тренировка? Как человек отметил, иначе по дневнику и плану. */

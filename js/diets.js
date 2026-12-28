@@ -1,7 +1,7 @@
 // Диеты для личной нормы: что каждая меняет в БЖУ и в меню. Описания и источники лежат в карточках раздела «Диеты».
 // Калории диета не трогает: они зависят от цели. Белок ниже нормы под цель не опускает.
-const RED = ['beef', 'pork', 'liver'], GRAINS = ['buck', 'rice', 'oats', 'pasta', 'bulgur', 'quinoa', 'rye', 'whole'], BEANS = ['beans', 'lentil', 'chick', 'peas', 'tofu', 'soy'];
-const DAIRY = ['curd', 'curd0', 'milk', 'kefir', 'yogurt', 'cheese', 'whey'], NUTS = ['walnut', 'almond', 'peanut', 'hazel'], MEATLESS = [...RED, 'chicken', 'turkey', 'salmon', 'cod', 'tuna', 'mackerel', 'herring', 'shrimp'];
+const RED = ['beef', 'pork', 'liver'], GRAINS = ['buck', 'rice', 'oats', 'pasta', 'bulgur', 'quinoa', 'rye', 'whole'], BEANS = ['beans', 'lentil', 'chick', 'peas', 'tofu', 'soyprot'];
+const DAIRY = ['curd', 'curd0', 'milk', 'kefir', 'yogurt', 'cheese', 'whey'], NUTS = ['walnut', 'almond', 'peanut'], MEATLESS = [...RED, 'chicken', 'turkey', 'salmon', 'cod', 'tuna', 'mackerel', 'herring', 'shrimp'];
 const FRUIT = ['apple', 'banana', 'orange', 'straw', 'honey'];
 
 /**
@@ -34,8 +34,8 @@ export const DIETS = {
   vertical: { card: 'vertikalnaya', name: 'Вертикальная', what: 'Рис и мясо, которые легко съесть много. Для тех, кому нужно очень много калорий.', fat: 0.25,
     ban: ['buck', 'bulgur', 'quinoa', 'oats', 'pasta', 'whole', 'rye', ...BEANS, 'cabbage', 'broccoli', ...NUTS], best: 'risyayco risfish kartyayco steykris samuray lososris yogfr yabind onigiri', note: 'Красного мяса не больше 350–500 г готового в неделю, остальное птица и рыба.' },
   paleo: { card: 'paleo', name: 'Палео', what: 'Мясо, рыба, яйца, овощи, фрукты и орехи. Без круп, бобовых и молочного.', fat: 0.36,
-    ban: [...GRAINS, ...BEANS, ...DAIRY, 'peanut', 'soyprot', 'rape'], best: 'kartyayco fruktyayco lososavo steykkart kurkart losos treska svinina frukty yabind paleosneck', note: 'Без молочного мало кальция: добирай его зеленью, рыбой с костями и водой с кальцием.' },
-  keto: { card: 'keto', name: 'Кето', what: 'Почти без углеводов, около 70% калорий из жира.', carbs: 0.06, ban: [...GRAINS, ...BEANS, ...FRUIT, 'potato', 'milk', 'kefir', 'yogurt', 'carrot', 'beet', 'soyprot'],
+    ban: [...GRAINS, ...BEANS, ...DAIRY, 'peanut', 'rape'], best: 'kartyayco fruktyayco lososavo steykkart kurkart losos treska svinina frukty yabind paleosneck', note: 'Без молочного мало кальция: добирай его зеленью, рыбой с костями и водой с кальцием.' },
+  keto: { card: 'keto', name: 'Кето', what: 'Почти без углеводов, около 70% калорий из жира.', carbs: 0.06, ban: [...GRAINS, ...BEANS, ...FRUIT, 'potato', 'milk', 'kefir', 'yogurt', 'carrot', 'beet'],
     best: 'omletavo ketotvorog lososavo ketosteyk ketolosos ketokur ketoskum ketosyr ketoegg ketoavo',
     ask: ['Кето', 'Без врача нельзя при диабете на лекарствах, болезнях почек, печени и поджелудочной, беременности и кормлении. Холестерин может сильно вырасти, его стоит проверить.'],
     note: 'В первую неделю уйдёт 2–3 кг воды, это ещё не жир. Проверь холестерин через пару месяцев.' },

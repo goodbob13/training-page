@@ -19,6 +19,8 @@ const { advice, direction, help, quiz, welcome } = await import('../js/screens/h
 const { maxes } = await import('../js/screens/maxes.js');
 const { profile, progress } = await import('../js/screens/me.js');
 const { menu } = await import('../js/screens/diet.js');
+const { chooseDiet, diets, eat, norm } = await import('../js/screens/eat.js');
+const { DIETS } = await import('../js/diets.js');
 const { dayOf } = await import('../js/weight.js');
 const { warmup } = await import('../js/screens/warmup.js');
 const { TOPICS } = await import('../js/food.js');
@@ -35,6 +37,9 @@ const PEOPLE = {
     coach.state.weights = Array.from({ length: 12 }, (_, i) => [today - 33 + i * 3, 84 - i * 0.05]);
     coach.state.food = { ...emptyFood(), height: 180, goal: 'cut', target: 76, by: today + 30, split: true, since: today - 40, log: [[today - 40, 2500, 2400, -0.1]] };
   },
+  'на кето': coach => { coach.state.food = { ...emptyFood(), height: 180, diet: 'keto', dietSince: dayOf(coach.now()) }; },
+  'сушка с перерывом, неделя отдыха': coach => { coach.state.food = { ...emptyFood(), height: 180, goal: 'cut', diet: 'breaks', dietSince: dayOf(coach.now()) - 44, since: 0 }; },
+  'питание выключено': coach => { coach.state.food = { ...emptyFood(), height: 180 }; coach.state.prefs.foodTab = false; },
   'подросток': coach => { coach.state.user.birth = 2012; coach.state.food = emptyFood(); },
 };
 
@@ -67,6 +72,9 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
     for (const x of exercises.items) await show(x.id, exercise, { name: x.name, id: x.id });
     await show('Прогресс', progress);
     await show('Еда на сегодня', menu);
+    if (coach.diet.shown) await show('Питание', eat);
+    if (coach.diet.food) await show('Моя норма', norm);
+    if (coach.diet.on) await show('Диеты', diets);
     await show('Максимумы', maxes);
     assert.match(await show('Профиль', profile), />Профиль</);
   });
@@ -109,4 +117,36 @@ test('анкету можно заполнить прямо в профиле', 
   assert.equal(coach.state.user.weight, 61.5);
   assert.equal(coach.level, 'beginner');
   assert.equal(coach.explain, true);
+});
+
+test('вкладку «Питание» можно скрыть, а подсказка об этом видна только при первых трёх входах', () => {
+  const { coach } = newCoach(), app = { coach, draft: {}, store: { status: 'local', save() {} }, backButton: () => '', toast() {}, render() {} };
+  coach.state.food = { ...emptyFood(), height: 180 };
+  const seen = [1, 2, 3, 4].map(() => {
+    const context = { app, params: {} };
+    eat.open(context);
+    eat.open(context); // возврат с другого экрана не считается входом
+    return eat.render(context).includes('выключить в любой момент');
+  });
+  assert.deepEqual(seen, [true, true, true, false]);
+  assert.doesNotMatch(base.render({ app, params: {} }), /рацион и диеты/);
+  profile.actions.foodTab({ app });
+  assert.equal(coach.diet.on, false);
+  assert.match(base.render({ app, params: {} }), /рацион и диеты/);
+  profile.actions.foodTab({ app });
+  assert.equal(coach.diet.food.height, 180); // настройки на месте
+});
+
+test('диету с предупреждением включаем только после согласия', async () => {
+  const { coach } = newCoach(), said = [], app = { coach, toast: x => said.push(x), open() {}, ask: async () => false };
+  coach.state.food = { ...emptyFood(), height: 180 };
+  for (const key in DIETS) if (DIETS[key].ask) await chooseDiet(app, key);
+  assert.equal(coach.diet.food.diet, null);
+  await chooseDiet(app, 'breaks');
+  assert.match(said.at(-1), /только для сушки/);
+  app.ask = async () => true;
+  await chooseDiet(app, 'keto');
+  assert.equal(coach.diet.food.diet, 'keto');
+  await chooseDiet(app, '');
+  assert.equal(coach.diet.diet, null);
 });

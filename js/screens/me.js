@@ -1,11 +1,8 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
-import { ADULT } from '../food.js';
 import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
-import { normResult, normSection } from './food.js';
-import { dayOf } from '../weight.js';
 import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
 
 const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
@@ -91,20 +88,6 @@ const STATUS = {
 };
 const nearest = since => Object.keys(EXPERIENCE).map(Number).reduce((a, b) => Math.abs(sinceMonths(b) - since) < Math.abs(sinceMonths(a) - since) ? b : a);
 
-function setFood(app, fields) {
-  app.coach.diet.set(fields);
-  app.render();
-}
-
-/** Желаемый вес и срок: меняем только ответ, поля остаются на месте. */
-function saveGoal(app, fields) {
-  const { food } = app.coach.diet;
-  if (Object.keys(fields).every(key => fields[key] === food[key])) return;
-  app.coach.diet.set(fields);
-  document.getElementById('norm').innerHTML = normResult(app.coach);
-}
-const saveDay = (app, text) => saveGoal(app, { by: /^\d{4}-\d\d-\d\d$/.test(text) ? dayOf(new Date(`${text}T12:00`).getTime()) : null });
-
 const experience = months => `<div class="row half">${Object.entries(EXPERIENCE).map(([key, text]) => button('since', key, text, { pressed: +key === months })).join('')}</div>`;
 const HOW = more('Как это работает', `<ul><li><b>Максимум</b> это самый большой вес, который ты можешь поднять один раз. От него считаются веса главных упражнений.</li>
         <li><b>Как растут веса.</b> План недели выполнен: на следующей веса чуть больше. Не хватило повторов: веса остаются прежними. Так вышло две недели подряд: веса станут на 5% меньше.</li>
@@ -112,6 +95,9 @@ const HOW = more('Как это работает', `<ul><li><b>Максимум<
         <li><b>Остальные упражнения.</b> Запиши вес после тренировки, и в следующий раз я его подскажу. Когда повторов станет достаточно, предложу вес больше.</li>
         <li><b>Кроссфит.</b> Скорость гребли и бега я считаю от твоего лучшего времени на 2 км гребли и 5 км бега.</li>
         <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`);
+/** Выключатель вкладки «Питание». Справочник при этом остаётся в «Базе». */
+const foodSwitch = ({ shown }) => `<button type="button" class="switch" role="switch" aria-checked="${shown}" data-do="foodTab"><span><b>Вкладка «Питание»</b><small>${
+  shown ? 'Норма калорий, меню и диеты' : 'Сейчас скрыта, но справочник есть в «Базе»'}</small></span><i></i></button>`;
 const festiveButton = ({ winter, coach }) => winter ? button('festive', '', coach.state.prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : '';
 
 /** Профиль до знакомства: анкету можно заполнить и здесь, не выбирая программу. */
@@ -119,7 +105,7 @@ const emptyProfile = app => `${header(`<h1 tabindex="-1">Профиль</h1><p>�
       <section class="band"><div class="in"><h2>Пол, возраст и вес</h2>${aboutFields(app.draft)}
         <h2>Сколько тренируешься</h2>${experience(app.draft.months)}
         ${button('save', '', 'Сохранить', { cls: 'go' })}</div></section>
-      <section class="band soft"><div class="in"><h2>О приложении</h2><div>${HOW}</div><p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram.</p><div class="row">${festiveButton(app)}</div></div></section></main>`;
+      <section class="band soft"><div class="in">${foodSwitch(app.coach.diet)}<h2>О приложении</h2><div>${HOW}</div><p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram.</p><div class="row">${festiveButton(app)}</div></div></section></main>`;
 
 export const profile = {
   tab: 'profile',
@@ -136,7 +122,7 @@ export const profile = {
         <h2>План тренировки</h2>${explainSwitch(coach)}
         <h2>По сколько прибавлять на штанге</h2><p>Обычно по 2,5 кг: это самые лёгкие блины, 1,25 кг, с каждой стороны. Есть блины ещё легче? Выбери меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
-      <section class="band soft"><div class="in">${normSection(coach)}</div></section>
+      <section class="band soft"><div class="in"><h2>Питание</h2>${foodSwitch(coach.diet)}</div></section>
       <section class="band"><div class="in"><div>${HOW}</div></div></section>
       <section class="band soft"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
         <p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram. Своего сервера, аналитики и рекламы у приложения нет.</p>
@@ -164,35 +150,24 @@ export const profile = {
       app.toast('Сохранено');
     },
     step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
-    foodOn: ({ app }) => { app.coach.diet.turn(true); app.render(); },
-    foodOff: ({ app }) => { app.coach.diet.turn(false); app.render(); },
-    goal: ({ app }, goal) => setFood(app, { goal }),
-    activity: ({ app }, activity) => setFood(app, { activity }),
-    split: ({ app }) => setFood(app, { split: !app.coach.diet.food.split }),
-    careful: ({ app }) => setFood(app, { careful: !app.coach.diet.food.careful }),
+    foodTab: async ({ app }) => {
+      const { diet } = app.coach;
+      diet.show(!diet.shown);
+      await app.render();
+      app.toast(diet.shown ? 'Вкладка «Питание» снова внизу' : 'Вкладка скрыта. Вернуть её можно здесь же');
+    },
     festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
   },
 
   on: {
-    input(context, field) {
-      aboutEvents.input(context, field);
-      if (field.dataset.field === 'by') saveDay(context.app, field.value); // календарь телефона не уводит из поля
-    },
+    input: (context, field) => aboutEvents.input(context, field),
     blur({ app }, field) {
       const name = field.dataset.field;
-      if (!name || name === 'by') return;
-      if (name === 'target' && !field.value.trim()) return saveGoal(app, { target: null });
-      const value = read(field.value), [low, high] = LIMITS[name === 'target' ? 'weight' : name];
-      if (name === 'height' && !field.value.trim()) return;
+      if (!name) return;
+      const value = read(field.value), [low, high] = LIMITS[name];
       if (!(value >= low && value <= high) || (name === 'age' && value % 1)) { app.toast(`Нужно число от ${low} до ${high}`); return app.render(); }
-      const { athlete } = app.coach, { food } = app.coach.diet, before = name in (food ?? {}) ? food[name] : athlete[name];
-      if (value === before) return;
-      if (name === 'target') return saveGoal(app, { target: value });
-      if (name === 'height') app.coach.diet.set({ height: value });
-      else app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
-      if (name === 'age' && (before < ADULT) !== (value < ADULT)) app.render();
-      const norm = document.getElementById('norm');
-      if (norm) norm.innerHTML = normResult(app.coach); // только ответ: поля и кнопки остаются на месте
+      if (value === app.coach.athlete[name]) return;
+      app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
       app.toast('Сохранено');
     },
   },

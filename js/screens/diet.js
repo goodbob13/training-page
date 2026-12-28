@@ -7,7 +7,7 @@ import { suspicious, timeOf } from '../weight.js';
 import { numbers, picture } from './food.js';
 
 const LONG_AGO = 120;                   // дней истории на графике
-const dayText = (day, now = Date.now()) => { const at = new Date(timeOf(day)); return at.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...at.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' } }).replace(' г.', ''); };
+export const dayText = (day, now = Date.now()) => { const at = new Date(timeOf(day)); return at.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...at.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' } }).replace(' г.', ''); };
 const short = day => new Date(timeOf(day)).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 const signed = (value, digits = 1) => { const text = num(Math.abs(value).toFixed(digits)); return text === '0' ? '0' : `${value > 0 ? '+' : '−'}${text}`; };
 const one = value => num(value.toFixed(1));
@@ -25,7 +25,7 @@ export function goalFields(diet) {
 
 /** Когда человек дойдёт до желаемого веса и успеет ли к сроку. */
 export function goalText(diet) {
-  const { food, fault, forecast } = diet, { target, by, goal } = food;
+  const { food, fault, forecast, today } = diet, { target, by, goal } = food;
   if (!target || goal === 'keep') return '';
   if (fault === 'side') return `<p>${goal === 'cut' ? 'Для сушки желаемый вес должен быть меньше нынешнего.' : 'Для набора желаемый вес должен быть больше нынешнего.'} Поправь его или смени цель.</p>`;
   if (fault === 'thin') return `<p>${kg(target)} это уже ниже здорового веса для твоего роста, поэтому путь туда не считаю. Поставь цифру побольше.</p>`;
@@ -33,18 +33,19 @@ export function goalText(diet) {
   if (!forecast.day) return `<p>До ${kg(target)} с безопасной нормой идти дольше трёх лет. Поставь цель поближе, а потом следующую.</p>`;
   const when = `<b>примерно ${dayText(forecast.day)}</b>`;
   if (!by) return `<p>До ${kg(target)} дойдёшь ${when}.</p>`;
+  if (by <= today) return `<p>Выбранный день уже прошёл. До ${kg(target)} дойдёшь ${when}. Поставь новый срок или оставь поле пустым.</p>`;
   const { path } = forecast, late = forecast.day - by;
   if (late <= 3) return `<p>До ${kg(target)} дойдёшь к сроку, ${when}. ${late < -10 ? 'Быстрее не нужно: времени хватает.' : 'Темп спокойный, запас сил на тренировки останется.'}</p>`;
   const i = path.findIndex(([day]) => day >= by), [[d0, w0], [d1, w1]] = [path[Math.max(0, i - 1)], path[i]], then = w0 + (w1 - w0) * (by - d0) / (d1 - d0 || 1);
   return `<p>К ${dayText(by)} без вреда выйдет около ${one(then)} кг. До ${kg(target)} дойдёшь ${when}. Быстрее не предложу: ${goal === 'cut' ? 'уйдут мышцы и силы' : 'лишнее пойдёт в жир'}.</p>`;
 }
 
-export const splitSwitch = food => `<button type="button" class="switch" role="switch" aria-checked="${food.split}" data-do="split"><span><b>Разные дни</b><small>${
+export const splitSwitch = ({ food, diet }) => diet?.swing || diet?.carbs ? '' : `<button type="button" class="switch" role="switch" aria-checked="${food.split}" data-do="split"><span><b>Разные дни</b><small>${
   food.split ? 'В день тренировки углеводов больше' : 'Сейчас норма каждый день одна'}</small></span><i></i></button>`;
 
 /** Нормы дня тренировки и дня отдыха рядом. */
-export function splitTable({ split, food }) {
-  if (!food.split) return '';
+export function splitTable({ split, divides, diet }) {
+  if (!divides || diet?.carbs) return '';
   if (!split) return '<p class="mut">Разделить дни не выходит: в день отдыха получилось бы слишком мало еды. Норма остаётся одна на каждый день.</p>';
   const row = (name, get) => `<tr><th scope="row">${name}</th><td>${get(split.train)}</td><td>${get(split.rest)}</td></tr>`;
   return `<table class="sheet days-table"><thead><tr><th scope="col"></th><th scope="col">Тренировка</th><th scope="col">Отдых</th></tr></thead><tbody>${row('Ккал', x => x.kcal)}${row('Белки', x => `${x.protein} г`)}${row('Жиры', x => `${x.fat} г`)}${row('Углеводы', x => `${x.carbs} г`)}</tbody></table>
@@ -59,8 +60,8 @@ export function weightSection(coach) {
   return `<section class="band" id="weight"><div class="in"><h2>Вес тела</h2>
     ${weights.length ? weightChart(diet) : '<p>Записывай вес утром до еды, раз в неделю или чаще. Здесь появится график, а норма калорий начнёт подстраиваться под тебя.</p>'}
     <div class="weigh"><label>${done ? 'Сегодня записано, кг' : 'Вес сегодня, кг'}<input id="weigh" data-weigh data-enter="weigh" inputmode="decimal" autocomplete="off" value="${done ? num(last[1]) : ''}" placeholder="${last ? num(last[1]) : ''}"></label>${button('weigh', '', done ? 'Исправить' : 'Записать', { cls: 'main' })}</div>
-    ${food ? verdict(diet) : `<p>${button('go', 'profile', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно в профиле. Тогда норма будет меняться вместе с весом.</p>`}
-    ${diet.on ? `<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'profile', 'Моя норма')}</div>` : ''}
+    ${food ? verdict(diet) : `${diet.shown ? `<p>${button('go', 'eat', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно во вкладке «Питание». Тогда норма будет меняться вместе с весом.</p>` : ''}`}
+    ${diet.on ? `<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'norm', 'Моя норма')}</div>` : ''}
     ${weights.length ? `<details class="more" data-open="weights"><summary>Записи веса</summary><div class="inside"><ul class="list weighed">${weights.slice(-14).reverse().map(([day, value]) => `<li><span>${dayText(day)}</span><b>${kg(value)}</b>${button('forget', day, 'Убрать', { cls: 'plain' })}</li>`).join('')}</ul></div></details>` : ''}
     ${food?.log.length ? `<details class="more" data-open="norms"><summary>Как менялась норма</summary><div class="inside"><ul class="list">${[...food.log].reverse().map(([day, was, now, rate]) => `<li><b>${dayText(day)}: ${was} → ${now} ккал</b><br><span class="mut">Вес тогда: ${speed(rate)}</span></li>`).join('')}</ul></div></details>` : ''}</div></section>`;
 }
@@ -68,13 +69,14 @@ export function weightSection(coach) {
 /** Что показали весы и что с этим делать. */
 function verdict(diet) {
   const { check, food, norm, person } = diet;
-  if (norm.kind === 'empty') return `<p>${button('go', 'profile', 'Впиши рост в профиле', { cls: 'plain' })}, и я посчитаю норму.</p>`;
+  if (norm.kind === 'empty') return `<p>${button('go', 'norm', 'Впиши рост', { cls: 'plain' })}, и я посчитаю норму.</p>`;
   if (norm.kind !== 'norm') return '';
   if (diet.reached) return `<div class="note"><h3>Цель взята: ${kg(food.target)}</h3><p>Поздравляю! Теперь вес надо удержать: прибавь еды до поддержания.</p>${button('keep', '', 'Перейти на поддержание', { cls: 'main wide' })}</div>`;
   if (check.kind === 'wait') {
     return `<div class="note"><p><b>Собираю данные.</b> Норма сейчас ${norm.kcal} ккал. Проверю её, когда будет ${check.left > 1 || !check.days ? `ещё ${plural(check.left, 'запись', 'записи', 'записей')}` : 'больше записей'}${check.days ? `, примерно через ${days(check.days)}` : ''}.</p>
       <p class="mut">Один день ничего не значит: вода и ужин легко дают килограмм туда и обратно.${person.sex === 'female' && person.age < 50 ? ' Цикл тоже держит воду, поэтому сравниваю за три недели.' : ''}</p></div>`;
   }
+  if (check.kind === 'pause') return `<div class="note"><p><b>Неделя на поддержании.</b> До ${dayText(check.day)} ешь ${norm.kcal} ккал. Вес сейчас не сверяю: он может подрасти за счёт воды, это нормально.</p></div>`;
   const facts = `Вес: ${speed(check.rate)}, по плану ${speed(check.plan)}.`;
   if (check.kind === 'ok') return `<div class="note"><p><b>Всё идёт по плану.</b> ${facts} Норма остаётся ${norm.kcal} ккал.</p></div>`;
   if (check.kind === 'unsure') return `<div class="note"><p><b>Пока наблюдаю.</b> ${facts} Это может быть вода, поэтому норма прежняя, ${norm.kcal} ккал. Взвешивайся дальше: через неделю будет яснее.</p></div>`;
@@ -169,23 +171,27 @@ export function todayFood(coach) {
 }
 
 // ---------- Экран «Еда на сегодня» ----------
+/** Какой сегодня день, если нормы у дней разные. */
+export const dayButtons = ({ split, training }) => split ? `<div class="pair" role="group" aria-label="Какой сегодня день">${button('kind', 'train', 'Тренировка', { pressed: training })}${button('kind', 'rest', 'Отдых', { pressed: !training })}</div>` : '';
+
 export const menu = {
-  tab: 'today',
+  tab: 'eat',
   sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : [],
 
   render({ app }) {
     const { diet } = app.coach;
-    if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужно знать, сколько калорий тебе подходит. Расчёт включается в профиле.</p>${button('go', 'profile', 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
-    const { split, training, food } = diet, { meals, total, goal } = diet.meals, lack = shortage(total, goal);
+    if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужно знать, сколько калорий тебе подходит. Расчёт включается во вкладке «Питание».</p>${button('go', diet.shown ? 'eat' : 'profile', diet.shown ? 'Открыть «Питание»' : 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
+    const { food } = diet, { meals, total, goal } = diet.meals, lack = shortage(total, goal);
     return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1>
-        ${split ? `<div class="pair" role="group" aria-label="Какой сегодня день">${button('kind', 'train', 'Тренировка', { pressed: training })}${button('kind', 'rest', 'Отдых', { pressed: !training })}</div>` : ''}${numbers(goal)}`)}<main data-art="${meals.map(x => x.dish.art).filter(x => !x.startsWith('s-')).join(' ')}">
-      <section class="band"><div class="in"><h2>Меню</h2><p>Вес сырых и сухих продуктов.</p>
+        ${dayButtons(diet)}${numbers(goal)}`)}<main data-art="${meals.map(x => x.dish.art).filter(x => !x.startsWith('s-')).join(' ')}">
+      <section class="band"><div class="in"><h2>Меню</h2><p>${diet.diet ? `Диета: ${diet.diet.name}. ` : ''}Вес сырых и сухих продуктов.</p>
         <div class="meals">${meals.map((meal, i) => mealCard(meal, i)).join('')}</div>
         <p><b>Всего ${Math.round(total.kcal / 10) * 10} ккал:</b> белков ${Math.round(total.protein)} г, жиров ${Math.round(total.fat)} г, углеводов ${Math.round(total.carbs)} г.</p>
-        ${lack.kcal || lack.protein ? `<p class="note">До нормы не хватает ${[lack.kcal && `${lack.kcal} ккал`, lack.protein && `${lack.protein} г белка`].filter(Boolean).join(' и ')}. Замени одно из блюд или прибавь ещё один приём пищи.</p>` : ''}
+        ${lack.kcal || lack.protein ? `<p class="note">До нормы не хватает ${[lack.kcal && `${lack.kcal} ккал`, lack.protein && `${lack.protein} г белка`].filter(Boolean).join(' и ')}. ${meals.length < diet.mealChoices.at(-1) ? 'Замени одно из блюд или прибавь ещё один приём пищи.' : 'Замени одно из блюд или добери перекусом от себя.'}</p>` : ''}
         <div>${button('shuffle', '', 'Собрать другой день')}</div></div></section>
-      <section class="band soft"><div class="in"><h2>Под тебя</h2><div class="facet"><h3>Сколько раз ешь</h3><div class="three" role="group" aria-label="Сколько раз ешь">${[3, 4, 5].map(n => button('meals', n, n, { pressed: n === meals.length })).join('')}</div></div>
+      <section class="band soft"><div class="in"><h2>Под тебя</h2><div class="facet"><h3>Сколько раз ешь</h3><div class="three" role="group" aria-label="Сколько раз ешь">${diet.mealChoices.map(n => button('meals', n, n, { pressed: n === meals.length })).join('')}</div></div>
         <div class="facet"><h3>Чего не ешь</h3><div class="row" role="group" aria-label="Чего не ешь">${Object.entries(AVOID).map(([key, [name]]) => button('avoid', key, name, { pressed: food.avoid.includes(key) })).join('')}</div></div>
+        <div>${button('go', 'diets', diet.diet ? 'Сменить диету' : 'Выбрать диету')}</div>
         <p class="mut">Аллергия? Проверяй состав каждого блюда: я убираю только то, что отмечено.</p></div></section></main>`;
   },
 
