@@ -49,7 +49,7 @@ export function pace(weights) {
 /**
  * Сверка веса с целью. kind:
  * wait: данных мало, need это сколько ещё дней ждать, left сколько ещё записей;
- * pause: неделя на поддержании, вес не сверяем; ok: всё по плану; unsure: похоже на расхождение, но записей пока мало, чтобы менять норму; change: предложение прибавить или убрать step ккал; stuck: дальше менять цифру нечестно.
+ * pause: неделя на поддержании, вес не сверяем; ok: всё по плану; unsure: похоже на расхождение, но записей пока мало, чтобы менять норму; change: предложение прибавить или убрать step ккал; grow: подросток растёт, убавлять нечего; stuck: дальше менять цифру нечестно.
  */
 export function check(person, food, weights, today) {
   const norm = foodNorm(person, food, today);
@@ -67,13 +67,14 @@ export function check(person, food, weights, today) {
   if (!step) return { kind: 'ok', ...facts };
   const next = foodNorm(person, { ...food, adjust: (food.adjust ?? 0) + step }, today);
   if (Math.abs((food.adjust ?? 0) + step) > MAX_SHIFT) return { kind: 'stuck', why: 'far', ...facts };
+  if (step < 0 && next.kcal >= norm.kcal && person.age < ADULT) return { kind: 'grow', ...facts };
   if (step < 0 && next.kcal >= norm.kcal) return { kind: 'stuck', why: 'floor', ...facts };
   return { kind: 'change', step: next.kcal - norm.kcal, shift: step, to: next.kcal, fast, ...facts };
 }
 
 /** Что не так с желаемым весом: side (не в ту сторону), thin (ниже здорового) или null. */
-export function targetFault({ weight, age }, { height, goal, target }) {
-  if (!target || goal === 'keep' || age < ADULT) return null;
+export function targetFault({ weight }, { height, goal, target }) {
+  if (!target || goal === 'keep') return null;
   if (goal === 'cut' ? target >= weight : target <= weight) return 'side';
   return height && target / (height / 100) ** 2 < LOW_BMI && goal === 'cut' ? 'thin' : null;
 }

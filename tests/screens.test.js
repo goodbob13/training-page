@@ -40,7 +40,9 @@ const PEOPLE = {
   'на кето': coach => { coach.state.food = { ...emptyFood(), height: 180, diet: 'keto', dietSince: dayOf(coach.now()) }; },
   'сушка с перерывом, неделя отдыха': coach => { coach.state.food = { ...emptyFood(), height: 180, goal: 'cut', diet: 'breaks', dietSince: dayOf(coach.now()) - 44, since: 0 }; },
   'питание выключено': coach => { coach.state.food = { ...emptyFood(), height: 180 }; coach.state.prefs.foodTab = false; },
-  'подросток': coach => { coach.state.user.birth = 2012; coach.state.food = emptyFood(); },
+  'подросток': coach => { coach.state.user.birth = 2012; coach.state.food = { ...emptyFood(), goal: 'gain', target: 90, diet: 'med', split: true }; },
+  'подросток с прежней сушкой': coach => { coach.state.user.birth = 2010; coach.state.food = { ...emptyFood(), height: 175, goal: 'cut', target: 60, diet: 'keto' }; },
+  'ребёнок': coach => { coach.state.user.birth = 2016; coach.state.food = emptyFood(); },
 };
 
 for (const [who, prepare] of Object.entries(PEOPLE)) {

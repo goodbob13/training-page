@@ -58,7 +58,7 @@ export function weightSection(coach) {
   if (!diet.watches) return '';
   const { weights, food, today } = diet, last = weights.at(-1), done = last?.[0] === today;
   return `<section class="band" id="weight"><div class="in"><h2>Вес тела</h2>
-    ${weights.length ? weightChart(diet) : '<p>Записывай вес утром до еды, раз в неделю или чаще. Здесь появится график, а норма калорий начнёт подстраиваться под тебя.</p>'}
+    ${weights.length ? weightChart(diet) : `<p>Записывай вес утром до еды, ${diet.teen ? 'раз в неделю, чаще не нужно' : 'раз в неделю или чаще'}. Здесь появится график, а норма калорий начнёт подстраиваться под тебя.</p>`}
     <div class="weigh"><label>${done ? 'Сегодня записано, кг' : 'Вес сегодня, кг'}<input id="weigh" data-weigh data-enter="weigh" inputmode="decimal" autocomplete="off" value="${done ? num(last[1]) : ''}" placeholder="${last ? num(last[1]) : ''}"></label>${button('weigh', '', done ? 'Исправить' : 'Записать', { cls: 'main' })}</div>
     ${food ? verdict(diet) : `${diet.shown ? `<p>${button('go', 'eat', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно во вкладке «Питание». Тогда норма будет меняться вместе с весом.</p>` : ''}`}
     ${diet.on ? `<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'norm', 'Моя норма')}</div>` : ''}
@@ -80,6 +80,7 @@ function verdict(diet) {
   const facts = `Вес: ${speed(check.rate)}, по плану ${speed(check.plan)}.`;
   if (check.kind === 'ok') return `<div class="note"><p><b>Всё идёт по плану.</b> ${facts} Норма остаётся ${norm.kcal} ккал.</p></div>`;
   if (check.kind === 'unsure') return `<div class="note"><p><b>Пока наблюдаю.</b> ${facts} Это может быть вода, поэтому норма прежняя, ${norm.kcal} ккал. Взвешивайся дальше: через неделю будет яснее.</p></div>`;
+  if (check.kind === 'grow') return `<div class="note"><p><b>Ты растёшь, так и должно быть.</b> ${facts} Норма остаётся ${norm.kcal} ккал: ниже средней для твоего возраста не опускаю.</p></div>`;
   if (check.kind === 'stuck') {
     return `<div class="note"><p><b>Дальше менять цифру не буду.</b> ${facts} ${check.why === 'floor' ? `Норма уже на безопасной границе, ${norm.kcal} ккал. Лучше прибавь шагов или сделай пару недель на поддержании.` : 'Расхождение с формулой слишком большое. Обычно дело в порциях: проверь масло, напитки и перекусы. Если порции точные, а вес всё равно уходит от плана, покажись врачу.'}</p></div>`;
   }

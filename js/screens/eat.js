@@ -6,7 +6,7 @@ import { LIMITS } from '../domain.js';
 import { button, esc, header, plural, read } from '../ui.js';
 import { dayOf } from '../weight.js';
 import { dayText, dayButtons, goalText } from './diet.js';
-import { foodButton, foodList, normResult, normSection, numbers, picture, proof } from './food.js';
+import { foodButton, foodList, normResult, normSection, numbers, picture, proof, teenNote } from './food.js';
 
 const TIPS = 3; // столько первых открытий вкладки висит подсказка, что её можно выключить
 let query = '';  // что искали в справочнике, пока открыто приложение
@@ -44,7 +44,12 @@ export const eat = {
 
   actions: {
     gotIt: ({ app, params }) => { params.tip = false; app.coach.state.prefs.foodSeen = TIPS; app.store.save(); return app.render(); },
-    foodOn: ({ app }) => { app.coach.diet.turn(true); return app.push('norm'); },
+    foodOn: async ({ app }) => {
+      const { diet } = app.coach;
+      if (diet.teen && !await app.ask('Тебе ещё нет 18', 'Обсуди питание с родителями и врачом. Я покажу норму для твоего возраста, меню и обычные диеты. Сушки не будет: она мешает росту. Если было расстройство питания, лучше не считай калории совсем.', 'Понятно, посчитать', 'Не сейчас')) return;
+      diet.turn(true);
+      return app.push('norm');
+    },
     kind: ({ app }, kind) => { app.coach.diet.choose(kind === 'train'); return app.render(); },
     clear: () => { const field = document.getElementById('food-query'); query = field.value = ''; refresh(); field.focus(); },
     food: ({ app }, id) => app.push('food', { id }),
@@ -84,7 +89,7 @@ function chosen(diet) {
     <div class="row">${button('go', 'diets', x ? 'Сменить диету' : 'Выбрать диету')}${x ? button('food', x.card, 'Подробнее о ней') : ''}</div></div></section>`;
 }
 
-const goal = diet => `<section class="band"><div class="in"><h2>Цель: ${GOALS[diet.food.goal].toLowerCase()}</h2>${goalText(diet) || '<p>Записывай вес раз в неделю: через две-три недели я проверю, верная ли норма.</p>'}
+const goal = diet => `<section class="band"><div class="in"><h2>Цель: ${GOALS[diet.food.goal].toLowerCase()}</h2>${goalText(diet) || `<p>${diet.teen ? 'Вес записывать не обязательно. Если делать это раз в неделю, я замечу, что еды не хватает.' : 'Записывай вес раз в неделю: через две-три недели я проверю, верная ли норма.'}</p>`}
   <div class="row">${button('go', 'norm', 'Цель и настройки')}${button('go', 'progress', 'Вес и график')}</div></div></section>`;
 
 // ---------- Экран «Моя норма» ----------
@@ -113,6 +118,7 @@ export const norm = {
   },
 
   actions: {
+    food: ({ app }, id) => app.push('food', { id }),
     foodOff: ({ app }) => { app.coach.diet.turn(false); return app.open('eat'); },
     goal: ({ app }, value) => setFood(app, { goal: value }),
     activity: ({ app }, activity) => setFood(app, { activity }),
@@ -140,6 +146,7 @@ export const norm = {
 export async function chooseDiet(app, key) {
   const { diet } = app.coach, x = DIETS[key];
   const refusal = x && diet.refusal(key);
+  if (refusal === 'age') return app.toast(diet.tooYoung(key));
   if (refusal) return app.toast(refusal === 'goal' ? 'Эта диета только для сушки. Сначала выбери такую цель' : 'С твоим списком «Чего не ешь» эту диету не собрать. Верни что-нибудь в меню');
   if (x?.ask && diet.food.diet !== key && !await app.ask(...x.ask, 'Мне подходит', 'Не буду')) return;
   diet.follow(key || null);
@@ -147,8 +154,8 @@ export async function chooseDiet(app, key) {
   app.toast(x ? `Диета: ${x.name}. Норма и меню уже под неё` : 'Обычная еда, без диеты');
 }
 
-const card = (key, x, current) => { const about = foods.get(x.card), on = key === current; return `<article class="diet${on ? ' on' : ''}"><span class="thumb">${picture(about.art)}</span><div><h3>${x.name}</h3>${proof(about)}</div>
-  <p>${x.what}</p><div class="row">${button('pick', key, on ? 'Выбрана' : 'Выбрать', { pressed: on })}${button('food', x.card, 'Подробнее')}</div></article>`; };
+const card = (key, x, current, closed) => { const about = foods.get(x.card), on = key === current; return `<article class="diet${on ? ' on' : ''}"><span class="thumb">${picture(about.art)}</span><div><h3>${x.name}</h3>${proof(about)}</div>
+  <p>${x.what}</p>${closed ? `<p class="note">До 18 лет не предлагаю. ${closed}</p>` : ''}<div class="row">${closed ? '' : button('pick', key, on ? 'Выбрана' : 'Выбрать', { pressed: on })}${button('food', x.card, 'Подробнее')}</div></article>`; };
 
 export const diets = {
   tab: 'eat',
@@ -159,8 +166,8 @@ export const diets = {
     if (!diet.on) return app.redirect('eat');
     const { diet: current } = diet.food;
     return `${header(`${app.backButton()}<h1 tabindex="-1">Диеты</h1><p>Диета меняет белки, жиры, углеводы и блюда. Калории остаются под твою цель: вес меняют они, а не название диеты.</p>`)}<main>
-      <section class="band"><div class="in"><div class="diets"><article class="diet${current ? '' : ' on'}"><span class="thumb">${picture('s-tarelki')}</span><div><h3>Обычная еда</h3></div><p>Без запретов и правил. Подойдёт почти всем.</p><div class="row">${button('pick', '', current ? 'Выбрать' : 'Выбрана', { pressed: !current })}</div></article></div></div></section>
-      ${GROUPS.map(([name, keys], i) => `<section class="band${i % 2 ? '' : ' soft'}"><div class="in"><h2>${name}</h2><div class="diets">${keys.map(key => card(key, DIETS[key], current)).join('')}</div></div></section>`).join('')}
+      <section class="band"><div class="in">${diet.teen ? teenNote() : ''}<div class="diets"><article class="diet${current ? '' : ' on'}"><span class="thumb">${picture('s-tarelki')}</span><div><h3>Обычная еда</h3></div><p>Без запретов и правил. Подойдёт почти всем.</p><div class="row">${button('pick', '', current ? 'Выбрать' : 'Выбрана', { pressed: !current })}</div></article></div></div></section>
+      ${GROUPS.map(([name, keys], i) => `<section class="band${i % 2 ? '' : ' soft'}"><div class="in"><h2>${name}</h2><div class="diets">${keys.map(key => card(key, DIETS[key], current, diet.tooYoung(key))).join('')}</div></div></section>`).join('')}
       <section class="band"><div class="in"><h2>Чего не предложу</h2><ul class="list">${REFUSED.map(([id, name, why]) => `<li>${button('food', id, name, { cls: 'plain' })}: ${why}.</li>`).join('')}</ul>
         <p class="note">Болеешь, пьёшь лекарства, ждёшь ребёнка или было расстройство питания? ${button('food', 'komu-nelzya', 'Сначала прочитай, кому диеты не подходят', { cls: 'plain' })}</p></div></section></main>`;
   },
@@ -170,7 +177,8 @@ export const diets = {
 
 /** Кнопка на карточке диеты в справочнике. */
 export const dietAction = (diet, card) => {
-  const keys = dietByCard(card);
-  if (!keys.length || !diet.on) return '';
+  if (!diet.on) return '';
+  const keys = dietByCard(card).filter(key => !diet.tooYoung(key));
+  if (!keys.length) return '';
   return keys.length > 1 ? button('go', 'diets', 'Выбрать для меню') : diet.food.diet === keys[0] ? '<p><b>Это твоя диета.</b></p>' : button('follow', keys[0], 'Есть по этой диете', { cls: 'main' });
 };

@@ -1,6 +1,7 @@
 // Питание: разделы базы и личная норма калорий и БЖУ. Чистый расчёт, без экрана.
 
-import { dietOf, pauseOf } from './diets.js';
+import { DIETS, dietOf, pauseOf } from './diets.js';
+import { CHILD } from './domain.js';
 
 /** Разделы: [название, короткая подпись, рисунок, вступление]. */
 export const TOPICS = {
@@ -23,6 +24,14 @@ export const foodNames = x => [[x.name, 1], ...x.aka.map(name => [name, 0.97])];
 
 // ---------- Личная норма ----------
 export const ADULT = 18;
+/** С 13 до 18 лет: норма, набор и обычные диеты есть, сушки и строгих диет нет. */
+export const isTeen = age => age >= CHILD && age < ADULT;
+/** Почему эта диета не для такого возраста, или пустая строка. */
+export const tooYoung = (key, age) => age < ADULT ? DIETS[key]?.adult ?? '' : '';
+/** Настройки без того, что возрасту вредно: сушку или строгую диету могли выбрать до того, как поправили возраст. */
+export const suited = (food, age) => age >= ADULT ? food
+  : { ...food, ...food.goal === 'cut' && { goal: 'keep', target: null, by: null }, ...tooYoung(food.diet, age) && { diet: null, menu: null } };
+
 /** Активность: [множитель к обмену покоя, название, пояснение]. Значения взяты внутри диапазонов ФАО и ВОЗ. */
 export const ACTIVITY = {
   low: [1.45, 'Мало двигаюсь', 'сидячая работа, до 1 тренировки'], mid: [1.6, 'Средне', '2–4 тренировки в неделю'],
@@ -45,6 +54,7 @@ const FAT_SHARE = 0.27, FAT_MIN = 0.8;            // доля калорий и 
 const MAX_DEFICIT = 500, FLOOR = 1200, OLDER = 65;
 const LOW_BMI = 18.5, HIGH_BMI = 30;
 const LEAST_CARBS = 100;                          // г: жирная диета не вытесняет углеводы совсем, если это не кето
+const TEEN_SURPLUS = 0.1, TEEN_FAT = 0.25, TEEN_REST_DAY = 0.9; // набор мягче, жиров не меньше четверти, день отдыха не ниже 90% средней нормы
 const MIN_SHIFT = 100;                            // ккал: меньше этого на весах не увидеть
 
 // Средняя потребность детей и подростков по МР 2.3.1.0253-21: [до какого возраста, ккал, белки, жиры, углеводы]
@@ -60,14 +70,14 @@ const round = (value, step) => Math.round(value / step) * step;
 
 /**
  * Норма человека {sex, age, weight, level} при настройках food.
- * kind: young (средняя цифра для возраста, без целей), careful (не считаем), empty (нет роста), thin (сушку не считаем), norm.
+ * kind: young (средняя цифра для возраста, без целей, до 13 лет), careful (не считаем), empty (нет роста), thin (сушку не считаем), norm.
  * keep: сколько уходит за день, с поправкой по весам. pace: как должен меняться вес, кг в неделю. pause: неделя на поддержании по диете с перерывами. today нужен, если задан срок.
  */
 export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   if (food.careful) return { kind: 'careful' };
   if (age < ADULT) {
-    const [, kcal, protein, fat, carbs] = YOUNG[sex].find(([to]) => age <= to);
-    return { kind: 'young', kcal, protein, fat, carbs };
+    const [, kcal, protein, fat, carbs] = YOUNG[sex].find(([to]) => age <= to), usual = { kcal, protein, fat, carbs };
+    return isTeen(age) ? teenNorm(usual, { weight, level }, suited(food, age), today) : { kind: 'young', ...usual };
   }
   if (!food.height) return { kind: 'empty' };
   const square = (food.height / 100) ** 2, bmi = weight / square;
@@ -88,6 +98,16 @@ export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   const protein = round(lean * Math.max(PROTEIN[food.goal], diet?.protein ?? 0), 5), fats = grams => Math.max(lean * FAT_MIN, (kcal - protein * 4 - grams * 4) / 9);
   const fat = round(diet?.carbs ? fats(kcal * diet.carbs / 4) : Math.min(Math.max(lean * FAT_MIN, kcal * (diet?.fat ?? FAT_SHARE) / 9), fats(LEAST_CARBS)), 5);
   return { kind: 'norm', pause, kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi, pace };
+}
+
+/** Норма с 13 до 18 лет: средняя для возраста и никогда не ниже, взрослая формула подросткам не подходит. */
+function teenNorm(usual, { weight, level }, food, today) {
+  const keep = usual.kcal + Math.max(0, food.adjust ?? 0), diet = dietOf(food);
+  const extra = food.goal === 'gain' ? unhurried(keep * Math.min(SURPLUS[level], TEEN_SURPLUS), weight, food, today) : 0;
+  const kcal = round(keep + extra, 10), part = grams => Math.round(grams * kcal / usual.kcal), protein = part(usual.protein);
+  const fat = diet?.fat ? Math.round(kcal * Math.max(diet.fat, TEEN_FAT) / 9) : part(usual.fat);
+  return { kind: 'norm', teen: true, pause: null, kcal, protein, fat, carbs: diet?.fat ? Math.round((kcal - protein * 4 - fat * 9) / 4) : part(usual.carbs),
+    keep: round(keep, 10), rest: round(usual.kcal * TEEN_REST_DAY, 10), pace: extra * 7 / KCAL_PER_KG };
 }
 
 /** Если до срока далеко, хватит меньшего избытка или дефицита. Больше обычного не даём: срок сдвинется, зато без вреда. */
