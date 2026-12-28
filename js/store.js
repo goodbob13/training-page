@@ -8,6 +8,11 @@ const MAX_PARTS = 230;     // список частей тоже должен у
 const META = 'meta';
 const PUSH_DELAY = 1200;
 const CLOUD_TIMEOUT = 6000;
+const PAST = 12;           // сколько прошлых версий помнит список частей
+const TURNS = 5;           // сколько раз подряд уступаем другому устройству, прежде чем отложить запись
+const GRACE = 120e3;       // ненужную часть удаляем не сразу: вдруг другое устройство как раз на неё ссылается
+const MAX_ORPHANS = 200;   // но и не копим: в облаке всего 1024 места
+const PAUSE = 1500;        // ждём недостающую часть: возможно, её ещё пишут
 
 export const emptyState = () => ({
   v: VERSION,
@@ -76,6 +81,7 @@ function unpack([log, history, core]) {
 }
 
 const partKey = text => 'p_' + hash(text);
+const attempt = action => { try { return action(); } catch { return null; } };
 
 // ---------- Хранилище ----------
 export class Store {
@@ -84,18 +90,17 @@ export class Store {
   onStatus = () => {};  // экран следит за сохранением
   onReplace = () => {}; // с другого устройства пришёл более новый дневник
 
-  #rev = 0;             // время последнего изменения
+  #rev = 0;             // версия дневника: время последнего изменения
   #synced = 0;          // какая версия точно лежит в облаке
   #parts = [];          // части этой версии
+  #orphans = {};        // части, на которые больше никто не ссылается: {ключ: когда заметили}
   #timer = 0;
   #busy = null;
-  #swept = false;
-  #erased = false;      // дневник стёрли, а облако об этом ещё не знает: не подмешивать его копию
+  #erased = false;      // дневник стёрли, а облако ещё не очищено
 
   /** owner отделяет дневники разных аккаунтов Telegram на одном телефоне. */
-  constructor({ local, cloud = null, owner = '' }) {
-    this.local = local;
-    this.cloud = cloud;
+  constructor({ local, cloud = null, owner = '', grace = GRACE, pause = PAUSE }) {
+    Object.assign(this, { local, cloud, grace, pause });
     this.key = `blinych${owner ? '_' + hash(owner) : ''}`;
   }
 
@@ -107,6 +112,7 @@ export class Store {
         this.#rev = saved.rev;
         this.#synced = saved.synced;
         this.#erased = !!saved.erased;
+        this.#orphans = saved.orphans ?? {};
       }
     } catch { /* повреждённую запись заменит облако или чистый дневник */ }
     await this.pull();
@@ -114,17 +120,17 @@ export class Store {
 
   /** Сохраняет сразу на телефон, а в облако с небольшой задержкой, чтобы не слать каждое нажатие. */
   save() {
-    this.#rev = Math.max(Date.now(), this.#rev + 1);
+    this.#touch();
     this.#saveLocal();
     if (!this.cloud) return;
     this.#setStatus('saving');
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.push(), PUSH_DELAY);
+    this.#timer = setTimeout(() => this.pull(), PUSH_DELAY);
   }
 
   /** Отправляет несохранённое немедленно: приложение сворачивают. */
   flush() {
-    if (this.cloud && this.#rev > this.#synced) { clearTimeout(this.#timer); return this.push(); }
+    if (this.cloud && this.#rev > this.#synced) { clearTimeout(this.#timer); return this.pull(); }
   }
 
   /** Стирает всё. true, если и в облаке ничего не осталось. Иначе облако дочистим, когда оно ответит. */
@@ -136,88 +142,112 @@ export class Store {
     return !this.#erased || !this.cloud;
   }
 
-  /** Забирает из облака дневник, если он новее. */
-  async pull() {
-    if (!this.cloud) return;
-    try {
-      const meta = await this.#readMeta();
-      if (this.#outdated(meta)) {
-        await this.#adopt(meta);
-      } else if (meta) {
-        this.#parts = meta.parts.flat();
-        if (meta.rev === this.#rev && !this.#erased) this.#synced = meta.rev;
-      } else {
-        this.#synced = 0; // облако пустое: зальём дневник с телефона заново
-      }
-      if (this.#rev > this.#synced) return await this.push();
-      this.#setStatus('saved');
-    } catch (error) {
-      console.warn(error);
-      this.#setStatus('error');
-    }
-  }
-
-  /** Пишет новые части, затем список частей, и только потом убирает старые: обрыв связи ничего не портит. */
-  push() {
-    this.#busy = (this.#busy ?? Promise.resolve()).then(() => this.#push()).catch(error => {
+  /** Сверяется с облаком: забирает новое оттуда и отправляет своё. Сверки идут строго по очереди. */
+  pull() {
+    if (!this.cloud) return Promise.resolve();
+    this.#busy = (this.#busy ?? Promise.resolve()).then(() => this.#sync()).catch(error => {
       console.warn(error);
       this.#setStatus('error');
     });
     return this.#busy;
   }
 
-  async #push() {
-    if (!this.cloud || this.#rev <= this.#synced) return;
-    const meta = await this.#readMeta();
-    if (this.#outdated(meta)) {
-      await this.#adopt(meta);
-      return this.#setStatus('saved');
-    }
-    if (meta && meta.rev !== this.#synced && !this.#erased) { // пока мы писали здесь, дневник изменили на другом устройстве
-      const theirs = await this.#read(meta);
-      if (theirs.erased > this.state.erased) { // там всё удалили: удаление главнее старых записей
-        await this.#adopt(meta);
-        return this.#setStatus('saved');
+  // ---------- Сверка с облаком ----------
+  // В облаке нет замков: два устройства могут писать одновременно. Поэтому каждая версия помнит, из каких выросла
+  // (past), и устройство видит, учли ли его тренировки. После записи смотрим ещё раз, на месте ли она.
+
+  async #sync() {
+    for (let turn = 0; turn < TURNS; turn++) {
+      const meta = await this.#readMeta();
+      if (meta && meta.rev !== this.#synced) {
+        if (!await this.#meet(meta)) continue;
+      } else if (meta) {
+        this.#parts = meta.parts.flat();
+        if (this.#rev === this.#synced && await this.#tidy()) return this.#setStatus('saved');
+      } else {
+        this.#parts = [];
+        this.#synced = 0; // облако пустое: зальём дневник с телефона заново
+        if (!this.#rev) return this.#setStatus('saved');
       }
-      this.#merge(theirs.log);
+      if (this.#rev !== this.#synced) await this.#write(meta);
     }
-    const rev = this.#rev;
+    this.#setStatus('saving'); // другое устройство всё время пишет: вернёмся чуть позже
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.pull(), PUSH_DELAY);
+  }
+
+  /** В облаке версия с другого устройства: соединяем её со своей. false, если её успели заменить. */
+  async #meet(meta) {
+    let theirs = await this.#read(meta);
+    if (!theirs.whole) {
+      await new Promise(done => setTimeout(done, this.pause));
+      theirs = await this.#read(meta);
+      if ((await this.#readMeta())?.rev !== meta.rev) return false;
+    }
+    if (!theirs.core && !this.state.user && !this.#erased) throw new Error('В облаке не хватает части дневника');
+
+    // Дальше без ожиданий: человек мог что-то изменить, пока мы читали
+    const mine = this.state, unsent = this.#rev !== this.#synced, erased = theirs.core?.erased ?? 0;
+    // Удаление главнее всего, потом более новая версия. Впервые увиденное облако главнее пустого телефона
+    const adopt = theirs.core && (erased === mine.erased ? !this.#synced || meta.rev > this.#rev : erased > mine.erased);
+    if (adopt) {
+      this.state = { ...theirs.core, history: theirs.history ?? mine.history, log: theirs.log };
+      const added = (unsent || !theirs.whole || !this.#known(meta)) && this.#merge(mine.log);
+      this.#rev = this.#synced = meta.rev;
+      if (added || !theirs.whole) this.#touch();
+    } else {
+      this.#merge(theirs.log);
+      this.#touch();
+    }
+    this.#parts = theirs.parts;
+    meta.whole = theirs.whole;
+    this.#saveLocal();
+    if (adopt) this.onReplace();
+    return true;
+  }
+
+  /** Выросла ли эта версия из той, что мы записали сами: тогда наши тренировки в ней уже учтены. */
+  #known({ past, since }) {
+    return !past || this.#synced <= since || past.includes(this.#synced); // past нет у версий, записанных до этой правки
+  }
+
+  /** Пишет новые части и затем их список. Если облако успели изменить, список не трогает. */
+  async #write(meta) {
     let parts = pack(this.state).map(split);
     while (parts.flat().length > MAX_PARTS && this.state.log.length) { // облако почти полно: забываем самое старое
       this.state.log = this.state.log.slice(20);
       parts = pack(this.state).map(split);
     }
-    const keys = parts.map(texts => texts.map(partKey));
-    const before = new Set(this.#parts), now = new Set(keys.flat());
-    await Promise.all(parts.flat().filter(t => !before.has(partKey(t))).map(t => this.cloud.set(partKey(t), t)));
-    await this.cloud.set(META, JSON.stringify({ v: VERSION, rev, parts: keys }));
-    this.#parts = [...now];
+    const rev = this.#rev, keys = parts.map(texts => texts.map(partKey)), stored = new Set(this.#parts);
+    // Повреждённую версию в прошлое не записываем: её автор ещё сможет вернуть недостающее
+    const past = [...meta?.past ?? [], ...meta && meta.whole !== false ? [meta.rev] : []];
+    let since = meta?.since ?? (meta && meta.whole !== false ? meta.rev : 0);
+    while (past.length > PAST) since = Math.max(since, past.shift());
+
+    await Promise.all(parts.flat().filter(t => !stored.has(partKey(t))).map(t => this.cloud.set(partKey(t), t)));
+    if ((await this.#readMeta())?.rev !== meta?.rev) return;
+    await this.cloud.set(META, JSON.stringify({ v: VERSION, rev, parts: keys, past, since }));
+    this.#parts = keys.flat();
     this.#synced = rev;
-    this.#erased = false;
     this.#saveLocal();
-    await this.#sweep(before, now);
-    this.#setStatus(this.#rev > rev ? 'saving' : 'saved');
   }
 
-  /** Облако главнее, если оно новее или это устройство с ним ещё не встречалось. */
-  #outdated(meta) {
-    return !!meta && !this.#erased && meta.rev !== this.#synced && (meta.rev > this.#rev || !this.#synced);
-  }
-
-  async #adopt(meta) {
-    const mine = this.#rev > this.#synced ? this.state.log : [];
-    this.state = await this.#read(meta);
-    this.#merge(mine);
-    this.#rev = meta.rev;
-    this.#synced = meta.rev;
+  /** Проверяет, что все части нашей версии на месте, и убирает давно ненужные. false, если версию надо записать заново. */
+  async #tidy() {
+    const keys = (await this.cloud.keys()).filter(k => k.startsWith('p_')), stored = new Set(keys), needed = new Set(this.#parts);
+    if (this.#parts.some(k => !stored.has(k))) {
+      this.#parts = this.#parts.filter(k => stored.has(k));
+      this.#touch();
+      return false;
+    }
+    const now = Date.now(), purge = this.#erased && this.#rev === this.#synced; // стёртый дневник убираем сразу
+    const old = keys.filter(k => !needed.has(k)).map(k => [k, this.#orphans[k] ?? now]).sort((a, b) => a[1] - b[1]);
+    const extra = old.filter(([, seen], i) => purge || now - seen >= this.grace || i < old.length - MAX_ORPHANS).map(([key]) => key);
+    await this.cloud.remove(extra);
+    this.#orphans = Object.fromEntries(old.filter(([key]) => !extra.includes(key)));
+    if (purge && this.#rev === this.#synced) this.#erased = false;
     this.#saveLocal();
-    this.onReplace();
-  }
-
-  async #sweep(before, now) {
-    const stored = this.#swept ? [...before] : (await this.cloud.keys()).filter(k => k.startsWith('p_'));
-    await this.cloud.remove(stored.filter(k => !now.has(k)));
-    this.#swept = true;
+    return this.#rev === this.#synced;
   }
 
   async #readMeta() {
@@ -225,26 +255,34 @@ export class Store {
     return text ? JSON.parse(text) : null;
   }
 
+  /** Читает версию. Если части не хватает, отдаёт всё, что уцелело: {whole, parts, core, history, log}. */
   async #read(meta) {
     if (meta.v !== VERSION) throw new Error('Дневник сохранён более новой версией приложения');
-    this.#parts = meta.parts.flat();
-    const stored = await this.cloud.get([...new Set(this.#parts)]);
-    const texts = meta.parts.map(keys => keys.map(key => {
-      if (partKey(stored[key] ?? '') !== key) throw new Error('В облаке не хватает части дневника');
-      return stored[key];
-    }).join(''));
-    return unpack(texts);
+    const all = [...new Set(meta.parts.flat())], stored = await this.cloud.get(all);
+    const parts = all.filter(key => partKey(stored[key] ?? '') === key), good = new Set(parts), whole = parts.length === all.length;
+    if (whole) {
+      const { log, history, ...core } = unpack(meta.parts.map(keys => keys.map(key => stored[key]).join('')));
+      return { whole, parts, core, history, log };
+    }
+    const [log, history, core] = meta.parts, text = keys => keys.every(k => good.has(k)) ? JSON.parse(keys.map(k => stored[k]).join('')) : null;
+    const lines = log.map(k => good.has(k) ? stored[k] : '\n').join('').split('\n').map(x => attempt(() => JSON.parse(x))).filter(x => x?.id);
+    const saved = text(core);
+    return { whole, parts, core: saved && revive(saved), history: text(history), log: lines };
   }
 
-  /** Тренировки с двух устройств складываем, остальное берём из более новой версии. */
+  /** Добавляет тренировки, которых здесь нет. true, если такие нашлись. */
   #merge(log) {
-    const known = new Set(this.state.log.map(x => x.id));
-    this.state.log = [...this.state.log, ...log.filter(x => !known.has(x.id) && x.id > this.state.erased)].sort((a, b) => a.id - b.id);
+    const known = new Set(this.state.log.map(x => x.id)), added = log.filter(x => !known.has(x.id) && x.id > this.state.erased);
+    this.state.log = [...this.state.log, ...added].sort((a, b) => a.id - b.id);
+    return added.length > 0;
   }
+
+  /** Новая версия. Доли миллисекунды случайные, чтобы версии двух устройств не совпали. */
+  #touch() { this.#rev = Math.max(Date.now(), Math.floor(this.#rev) + 1) + Math.random(); }
 
   #saveLocal() {
     try {
-      this.local?.setItem(this.key, JSON.stringify({ rev: this.#rev, synced: this.#synced, erased: this.#erased, state: this.state }));
+      this.local?.setItem(this.key, JSON.stringify({ rev: this.#rev, synced: this.#synced, erased: this.#erased, orphans: this.#orphans, state: this.state }));
     } catch (error) { console.warn(error); }
   }
 
