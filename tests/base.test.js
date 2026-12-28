@@ -10,7 +10,7 @@ import { GROUPS, MUSCLES, cardioNames, exerciseNames, personNames } from '../js/
 
 const read = name => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url)));
 const exercises = read('base-exercises'), people = read('base-people'), cardios = read('base-cardio'), home = buildHome(read('hm'));
-const sports = { ...Object.fromEntries(['pl', 'bb', 'cf'].map(x => [x, read(x)])), hm: home };
+const sports = { ...Object.fromEntries(['pl', 'bb', 'up', 'cf'].map(x => [x, read(x)])), hm: home };
 const byExercise = index(exercises, exerciseNames), byPerson = index(people, personNames), byCardio = index(cardios, cardioNames);
 const first = (entries, query) => search(entries, query).items[0]?.name;
 

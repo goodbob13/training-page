@@ -19,6 +19,7 @@
 .disc.big { width: 88px; height: 88px; font-size: 34px; border: 3px solid #fff; }
 .disc.pl { --plate: #d2202f; }
 .disc.bb { --plate: #0a1f44; }
+.disc.up { --plate: #5b2a86; }
 .disc.cf { --plate: #0f7a43; }
 .disc.hm { --plate: #8a4b00; }
 .name { font: inherit; min-height: 0; padding: 2px 0; text-align: left; }

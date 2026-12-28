@@ -153,6 +153,11 @@ export const VIEWS = {
 
   // ---------- Тяги и подтягивания ----------
   pullup: { ...front({ front: 'back' }, {}, {}, pullBar(200), ['Вис', 'Подбородок над перекладиной'], [-75, -4, 150, 236]), poses: [{ front: 'back', hip: [0, 98], elbow: [31, 172], hand: [35, 200], knee: [10, 55], foot: [9, 26] }, { front: 'back', hip: [0, 138], elbow: [42, 163], hand: [35, 200], knee: [10, 95], foot: [9, 66] }] },
+  gravitron: {
+    box: [-75, -4, 150, 236], caps: ['Руки прямые, колени на платформе', 'Подбородок над рукоятями'],
+    gear: (j, g) => ({ back: g.post(-62, 216) + g.post(62, 216) + g.line([[-62, 200], [62, 200]], 3.4) + g.line([[0, 0], [0, j.right.knee[1] - 8]], 5), front: g.pad([-28, j.right.knee[1] - 9], [28, j.right.knee[1] - 9], 8) }),
+    poses: [{ front: 'back', hip: [0, 98], elbow: [31, 172], hand: [35, 200], knee: [11, 55], foot: [11, 50] }, { front: 'back', hip: [0, 138], elbow: [42, 163], hand: [35, 200], knee: [11, 95], foot: [11, 90] }],
+  },
   pullup_chest: { box: [-75, -6, 150, 246], caps: ['Вис', 'Грудь у перекладины'], gear: behind(g => g.dot([4, 200], 6)), speed: 800, poses: [{ hip: [0, 95], leg: [-8, 40], ankle: 40, hand: [4, 200] }, { hip: [2, 150], lean: -18, leg: [5, 35], ankle: 40, hand: [4, 200] }] },
   hang: { box: [-75, -4, 150, 225], caps: ['Вис'], gear: pullBar(200), poses: [{ front: 'back', hip: [0, 98], elbow: [27, 172], hand: [28, 200], knee: [10, 55], foot: [9, 20] }] },
   pulldown: { box: [-60, -4, 130, 219], caps: ['Руки вверху', 'Рукоять у груди'], gear: (j, g) => pulldown(j, g), poses: [{ hip: [0, 52], lean: -4, foot: [42, 8], hand: [16, 150] }, { hip: [0, 52], lean: -16, foot: [42, 8], hand: [10, 104] }] },
