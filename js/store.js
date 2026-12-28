@@ -145,7 +145,7 @@ export class Store {
         await this.#adopt(meta);
       } else if (meta) {
         this.#parts = meta.parts.flat();
-        if (meta.rev === this.#rev) this.#synced = meta.rev;
+        if (meta.rev === this.#rev && !this.#erased) this.#synced = meta.rev;
       } else {
         this.#synced = 0; // облако пустое: зальём дневник с телефона заново
       }

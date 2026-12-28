@@ -239,9 +239,9 @@ const FIRST_CHOICE = new Set([
   'pl_general_beg_wave', 'pl_squat_beg_wave', 'pl_bench_beg_wave', 'pl_deadlift_beg_wave',
   'pl_general_int_classic', 'pl_squat_int_classic', 'pl_bench_int_classic', 'pl_deadlift_int_classic',
   'pl_general_adv_top', 'pl_squat_adv_top', 'pl_bench_adv_top', 'pl_deadlift_adv_top',
-  'bb_beg_fullbody', 'bb_int_upper_lower', 'bb_adv_power', 'cf_start', 'cf_classic', 'cf_competition',
+  'bb_beg_fullbody', 'bb_int_upper_lower', 'bb_adv_power', 'up_beg_three', 'up_int_four', 'up_adv_three', 'cf_start', 'cf_classic', 'cf_competition',
 ]);
-const DEFAULT_FOCUS = { pl: ['general'], bb: ['general'], cf: ['general', 'base', 'competition'] };
+const DEFAULT_FOCUS = { pl: ['general'], bb: ['general'], up: ['general'], cf: ['general', 'base', 'competition'] };
 const LEVEL_REASON = {
   beginner: 'рассчитана на стаж до года', intermediate: 'рассчитана на стаж 1–5 лет', advanced: 'рассчитана на стаж от 5 лет',
 };

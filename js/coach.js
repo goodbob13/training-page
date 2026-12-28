@@ -288,13 +288,13 @@ export class Coach {
   }
 
   /**
-   * Цель в домашнем упражнении: {reps, harder}. Каждый раз на повтор больше, а с верхней границы
+   * Цель в упражнении, где вместо веса растут повторы (дома, гравитрон): {reps, harder}. Каждый раз на повтор больше, а с верхней границы
    * возвращаемся к нижней, но уже с движением потруднее. null, если его ещё не делали или неделя лёгкая.
    */
   aim(item) {
     const { program, cycle } = this.current ?? {};
-    if (!item.harder || item.kind || cycle?.week === program?.weekCount - 1) return null;
-    const past = this.state.log.filter(w => sportOf(w.program) === 'hm' && w.week < program.weekCount - 1)
+    if (!item.harder || item.kind || cycle?.week === program?.weekCount - 1 || /лёгкая/i.test(program?.weeks[cycle.week].phase ?? '')) return null;
+    const past = this.state.log.filter(w => sportOf(w.program) === program?.sport && w.week < program.weekCount - 1)
       .flatMap(w => w.work.filter(x => x[0] === item.name && x[4] !== SKIPPED).map(([, , , sets, mark]) => ({ sets, held: !!(mark || w.hard) })));
     if (!past.length) return null;
     const [low, high] = d.repRange(item), last = past.at(-1);

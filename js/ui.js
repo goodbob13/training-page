@@ -3,13 +3,15 @@ import { BAR, REP_LIFTS, STRENGTH, targetReps, usesMax, workingWeight } from './
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 
 // ---------- Слова ----------
-export const SPORT = { bb: ['Бодибилдинг', '51 программа'], pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
+export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
+  pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
   hm: ['Дома', 'снаряды или свой вес', 'домашние тренировки'] };
 export const LEVEL = { beginner: 'Начинающий, до года', intermediate: 'Средний, 1–5 лет', advanced: 'Продвинутый, от 5 лет' };
 export const LEVEL_SHORT = { beginner: 'начинающий', intermediate: 'средний', advanced: 'продвинутый' };
 export const FOCUS = {
   pl: { general: 'Общая сила', squat: 'Присед', bench: 'Жим лёжа', deadlift: 'Становая тяга' },
   bb: { general: 'Всё тело', chest: 'Грудь', back: 'Спина', shoulders: 'Плечи', arms: 'Руки', legs: 'Ноги', glutes: 'Ягодицы' },
+  up: { general: 'Весь верх', vshape: 'V-силуэт', chestarms: 'Грудь и руки', strength: 'Сила' },
   cf: { base: 'База', general: 'Общая форма', fatloss: 'Снижение жира', strength: 'Сила', engine: 'Выносливость',
     gymnastics: 'Гимнастика', body: 'Крепкое тело', competition: 'Соревнования' },
   hm: { relief: 'Рельеф', strength: 'Сила', endurance: 'Выносливость' },
