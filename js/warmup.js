@@ -65,11 +65,13 @@ export function zonesOf(x) {
 }
 
 /** Упражнения внутри комплексов: по пометке {@Название} либо по словам. */
-const WORDS = [['подъ[её]м\\S* (ног|колен)', 'leg_raise'], ['отжиман\\S* в стойке|ходьба на руках', 'handstand'], ['отжиман', 'pushup'], ['б[её]рпи', 'burpee'], ['трастер', 'thruster'],
+const WORDS = [['гоблет', 'squat_goblet'], ['присед\\S* с мешком', 'squat_bag'], ['выпад\\S* с мешком', 'lunge_bag'], ['тяг\\S* саней', 'sled_pull'], ['двойн\\S* прыж', 'jump_rope'],
+  ['боков\\S* планк', 'plank_side'], ['лодочк', 'hollow'], ['скручив', 'crunch'], ['прогулк\\S* с мешком', 'bag_carry'],
+  ['подъ[её]м\\S* (ног|колен)', 'leg_raise'], ['отжиман\\S* в стойке|ходьба на руках', 'handstand'], ['отжиман', 'pushup'], ['б[её]рпи', 'burpee'], ['трастер', 'thruster'],
   ['брос\\S* мяча', 'wall_ball'], ['взяти', 'clean'], ['рыв[ок]', 'snatch'], ['толч[ок]', 'jerk'], ['швунг', 'push_press'], ['подтягив', 'pullup'], ['тяг\\S* к кольцам', 'ring_row'],
-  ['кольц', 'muscle_up'], ['приседан|присед ', 'squat_air'], ['жим ногами', 'leg_press'], ['выпад', 'lunge_walk'], ['зашагив', 'step_up'], ['мах\\S* гир', 'swing'], ['станов', 'deadlift'],
+  ['кольц', 'muscle_up'], ['приседан|присед ', 'squat_air'], ['жим ногами', 'leg_press'], ['выпад', 'lunge_walk'], ['зашагив', 'step_up'], ['мах\\S* гир', 'swing'], ['(^|[^а-яё])станов', 'deadlift'],
   ['подъ[её]м\\S* мешка', 'bag_shoulder'], ['сан(ей|и)', 'sled_push'], ['запрыг|прыж', 'box_jump'], ['жим л[её]жа', 'bench'], ['жим\\S* (гир|гант)', 'press_seated'], ['тяга штанги', 'row_bar'],
-  ['прогулк', 'farmer'], ['планк|лодочк|скручив', 'plank'], ['(^|[^а-яё])бег', 'run'], ['гребл', 'row_erg'], ['велотрен', 'bike'], ['лыжн', 'ski_erg']].map(([word, id]) => [new RegExp(word, 'i'), id]);
+  ['прогулк', 'farmer'], ['планк', 'plank'], ['(^|[^а-яё])бег', 'run'], ['гребл', 'row_erg'], ['велотрен', 'bike'], ['лыжн', 'ski_erg']].map(([word, id]) => [new RegExp(word, 'i'), id]);
 
 export function exercisesOf(day, shelf) {
   const found = [];

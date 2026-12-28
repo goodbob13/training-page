@@ -138,7 +138,7 @@ export const summary = {
 
   render({ app, params }) {
     const { coach } = app, s = params.summary, program = coach.catalog.get(s.program), next = coach.current, done = s.sets || s.rounds;
-    const title = params.edited ? 'Отчёт исправлен' : s.cycleFinished ? 'Цикл пройден!' : done ? s.missed.length ? 'Записано' : 'Отлично, план выполнен!' : s.weekClosed === null ? 'День пропущен' : `Неделя ${s.weekClosed + 1} закрыта`;
+    const title = params.edited ? 'Отчёт исправлен' : s.cycleFinished ? 'Программа пройдена!' : done ? s.missed.length ? 'Записано' : 'Отлично, план выполнен!' : s.weekClosed === null ? 'День пропущен' : `Неделя ${s.weekClosed + 1} пройдена`;
     const where = program.sport === 'hm' ? 'поднято' : 'на штанге', tonnes = Number((s.tonnage / 1000).toFixed(1));
     const tiles = [[s.sets, word(s.sets, 'подход', 'подхода', 'подходов')], [s.rounds, word(s.rounds, 'комплекс', 'комплекса', 'комплексов')],
       [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} ${where}` : `тонны ${where}`]].filter(([value]) => value);
@@ -150,9 +150,9 @@ export const summary = {
       ${s.cycleFinished && !params.edited ? block('Что дальше', `<p>${esc(program.after)}</p>${button('go', 'today', 'Подобрать следующую', { cls: 'go' })}<div class="row">${button('go', 'maxes', 'Обновить максимумы')}${button('again', program.key, 'Пройти ещё раз')}</div>`) : ''}
       ${s.missed.length ? block('Не по плану', `<ul>${[...new Set(s.missed)].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
       ${s.tested.length ? block('Новые максимумы', `<ul class="list">${s.tested.map(changeLine).join('')}</ul>`) : ''}
-      ${s.changes.length && !params.edited ? block(`Неделя ${s.weekClosed + 1} закрыта, максимумы пересчитаны`, `<ul class="list">${s.changes.map(changeLine).join('')}</ul>`) : ''}
-      ${s.easy.length ? block('Похоже, максимум занижен', `<p>${s.easy.map(x => LIFT[x]).join(', ')}: тяжёлые подходы дались легко. Проверь этот максимум.</p><div>${button('go', 'maxes', 'Открыть максимумы')}</div>`) : ''}
-      ${params.answer && done ? block('Уточнить, если хочешь', `<div class="facet"><h3>Как шло?</h3><div class="row">${EFFORT.map(([key, name]) => button('effort', key, name, { pressed: (params.answer.effort ?? '') === key })).join('')}</div></div>
+      ${s.changes.length && !params.edited ? block(`Неделя ${s.weekClosed + 1} пройдена, максимумы пересчитаны`, `<ul class="list">${s.changes.map(changeLine).join('')}</ul>`) : ''}
+      ${s.easy.length ? block('Похоже, ты можешь больше', `<p>${s.easy.map(x => LIFT[x]).join(', ')}: тяжёлые подходы дались легко. Введи максимум побольше, и я прибавлю веса.</p><div>${button('go', 'maxes', 'Открыть максимумы')}</div>`) : ''}
+      ${params.answer && done ? block('Расскажи подробнее, если хочешь', `<div class="facet"><h3>Как шло?</h3><div class="row">${EFFORT.map(([key, name]) => button('effort', key, name, { pressed: (params.answer.effort ?? '') === key })).join('')}</div></div>
         <div>${extras(params.coach ?? coach, params)}</div><div>${redo}</div>`) : params.answer ? `<section class="band"><div class="in"><div>${redo}</div></div></section>` : ''}</main>`;
   },
 
@@ -189,5 +189,5 @@ function extras(coach, { items, answer: { marks, values } }) {
     const usual = coach.accessoryWeight(item);
     return `<div class="lift"><h3>${esc(item.name)}</h3>${fields(values, i, usesMax(item) || !item.loaded ? ['reps'] : ['weight', 'reps'], { weight: usual ? num(usual) : '', reps: item.reps })}</div>`;
   };
-  return more('Записать веса и результаты', `<p>Запомню их и в следующий раз подскажу вес.</p><div class="lifts">${wanted.map(line).join('')}</div>${button('save', '', 'Сохранить', { cls: 'main wide' })}`);
+  return more('Записать веса и результаты', `<p>Запомню их и в следующий раз подскажу вес.${wanted.some(({ item }) => item.metcon?.score === 'rounds') ? ' Результат 5+12 это 5 полных кругов и ещё 12 повторов.' : ''}</p><div class="lifts">${wanted.map(line).join('')}</div>${button('save', '', 'Сохранить', { cls: 'main wide' })}`);
 }

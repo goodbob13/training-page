@@ -24,11 +24,15 @@ const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.nam
 export const base = {
   tab: 'base',
   ready: () => Promise.all([exercises.load(), people.load(), cardios.load(), foods.load()]),
-  open: ({ app }) => { view.sport ??= app.coach.state.wishes.sport; },
+  open({ app, params }) {
+    view.sport ??= app.coach.state.wishes.sport;
+    if (params.kind) Object.assign(view, { kind: params.kind, query: '', group: null, all: false }); // пришли по ссылке на раздел
+    delete params.kind; // а после возврата с карточки раздел тот, что был
+  },
 
   render(context) {
     const [title, html] = results(context);
-    return `${header(`<h1 tabindex="-1">База</h1>
+    return `${header(`${context.app.backButton()}<h1 tabindex="-1">База</h1>
         <div class="three sports" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
     button('kind', key, `<b>${name}</b><small>${note}</small>`, { pressed: key === view.kind })).join('')}</div>
         <div class="find"><input id="query" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск"
@@ -69,7 +73,7 @@ function refresh(context) {
 /** [заголовок, HTML] под строкой поиска. */
 function results(context) {
   if (view.query.trim()) return found();
-  if (view.kind === 'cardio') return ['Кардиотренировки', cardioList(context.app.coach)];
+  if (view.kind === 'cardio') return ['Кардио', cardioList(context.app.coach)];
   if (view.kind === 'food') return ['Питание', foodList(context.app.coach)];
   return view.kind === 'people' ? everyone(context) : view.group ? group() : groups();
 }

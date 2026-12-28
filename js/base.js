@@ -4,9 +4,9 @@ import { index, search } from './search.js';
 
 export const GROUPS = { legs: 'Ноги', glutes: 'Ягодицы', back: 'Спина', chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки',
   core: 'Пресс и корпус', oly: 'Тяжёлая атлетика', cf: 'Кроссфит и выносливость', warmup: 'Разминка' };
-export const MUSCLES = { quads: 'квадрицепс', hams: 'бицепс бедра', glutes: 'ягодицы', calves: 'икры', shins: 'передняя часть голени', adductors: 'приводящие бедра',
-  abs: 'пресс', obliques: 'косые живота', lowback: 'разгибатели спины', lats: 'широчайшие', upperback: 'середина спины', traps: 'трапеция',
-  chest: 'грудь', frontdelt: 'передняя дельта', sidedelt: 'средняя дельта', reardelt: 'задняя дельта', biceps: 'бицепс', triceps: 'трицепс', forearms: 'предплечья' };
+export const MUSCLES = { quads: 'передняя часть бедра', hams: 'задняя часть бедра', glutes: 'ягодицы', calves: 'икры', shins: 'передняя часть голени', adductors: 'внутренняя часть бедра',
+  abs: 'пресс', obliques: 'боковые мышцы живота', lowback: 'поясница', lats: 'широчайшие мышцы спины', upperback: 'середина спины', traps: 'трапеция, верх спины у шеи',
+  chest: 'грудь', frontdelt: 'плечи спереди', sidedelt: 'плечи сбоку', reardelt: 'плечи сзади', biceps: 'бицепс', triceps: 'трицепс', forearms: 'предплечья' };
 
 export const exerciseNames = x => [[x.name, 1], ...x.aka.map(name => [name, 0.97]), ...x.plan.map(name => [name, 0.93])];
 export const personNames = x => [[x.name, 1], [x.latin, 0.98], ...x.aka.map(name => [name, 0.95])];
