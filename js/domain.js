@@ -20,9 +20,17 @@ const STRENGTH_LEVELS = {
   female: { squat: [0.9, 1.35], bench: [0.55, 0.85], deadlift: [1.15, 1.7] },
 };
 
-/** Анкета с посчитанными возрастом и стажем. user: {sex, birth, since, weight, step}. */
+// Дату рождения не спрашиваем, поэтому возраст считаем от дня, когда человек его назвал: 31 декабря 17 лет, и 1 января тоже 17
+const FIRST_DAY = Date.UTC(2026, 11, 26); // день не записан: анкета из первых дней приложения
+/** Поля анкеты по названному возрасту. */
+export const born = (age, now = Date.now()) => ({ birth: new Date(now).getUTCFullYear() - age, asked: now });
+function ageOf({ birth, asked = FIRST_DAY }, now) {
+  return new Date(asked).getUTCFullYear() - birth + Math.max(0, Math.floor((now - asked) / DAY / 365.25));
+}
+
+/** Анкета с посчитанными возрастом и стажем. user: {sex, birth, asked, since, weight, step}. */
 export function athlete(user, now = Date.now()) {
-  const age = new Date(now).getFullYear() - user.birth;
+  const age = ageOf(user, now);
   return {
     ...user, age,
     years: (now - user.since) / DAY / 365.25,

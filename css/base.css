@@ -199,7 +199,7 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 .macros i.c, .macros .c::before { background: var(--carbs); }
 span.macros { display: flex; gap: 1px; height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
 .plates { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; padding: 0; list-style: none; max-width: 980px; }
-.plates li { display: grid; align-content: start; gap: 8px; margin: 0; padding: 8px 8px 10px; border-radius: 14px; background: var(--card); font-size: 15px; line-height: 1.35; }
+.plates li { display: grid; align-content: start; gap: 8px; margin: 0; padding: 8px 8px 10px; border-radius: 14px; background: var(--card); font-size: 15px; line-height: 1.35; hyphens: auto; }
 .plates img { width: 100%; height: 92px; padding: 6px; border-radius: 8px; background: var(--stage); object-fit: contain; }
 .plates.yes li { border-bottom: 3px solid var(--low); }
 .plates.no li { border-bottom: 3px solid var(--hard); }

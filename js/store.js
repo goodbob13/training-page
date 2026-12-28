@@ -16,7 +16,7 @@ const PAUSE = 1500;        // ждём недостающую часть: воз
 
 export const emptyState = () => ({
   v: VERSION,
-  user: null,       // {sex, birth, since, weight, step}
+  user: null,       // {sex, birth, asked, since, weight, step}: birth и asked пишет born() из js/domain.js
   wishes: { sport: 'pl', focus: null, days: null }, // home: {goal, gear} для домашних программ
   maxes: {},        // {движение: {value, source, outcome, streak}}
   history: {},      // {движение: [[время, значение], …]}

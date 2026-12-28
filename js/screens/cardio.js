@@ -10,7 +10,7 @@ const AGELESS = 'Укажи возраст в профиле, и я посчит
 const profileLink = `<p>${button('go', 'profile', 'Указать возраст', { cls: 'plain' })}</p>`;
 /** Откуда взялись цифры пульса, словами. */
 const limitText = age => `Я посчитал это для твоего возраста: ${plural(age, 'год', 'года', 'лет')}. В этом возрасте сердце обычно разгоняется не быстрее ${plural(maxPulse(age), 'удара', 'ударов', 'ударов')} в минуту. У тебя предел может быть ударов на 10 выше или ниже, поэтому следи и за дыханием.`;
-export const ageOf = ({ state }) => state.user ? new Date().getFullYear() - state.user.birth : null;
+export const ageOf = ({ athlete }) => athlete?.age ?? null;
 
 export const timeOf = x => x.time ?? minutesText(minutesOf(x.plan));
 export const cardioButton = x => button('cardio', x.id, `${thumb(x)}<span><b>${esc(x.name)}</b><small>${esc(timeOf(x))}. ${esc(x.goal)}</small></span>`, { cls: 'card' });

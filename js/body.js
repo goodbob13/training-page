@@ -1,5 +1,6 @@
 // Верхний баннер дня: какие мышцы работают сегодня, карта мышц и герой, который делает упражнение этого дня.
 // Рисунок тела лежит в data/body.json: пустая фигура и подсветка каждой группы отдельно, спереди и сзади.
+import { loadJson } from './load.js';
 import { exercisesOf } from './warmup.js';
 
 // Группа: как её назвать, какие мышцы базы в неё входят, кто из героев её тренирует
@@ -55,8 +56,7 @@ class Body {
   sides = null;
 
   load() {
-    return this.#loading ??= fetch('data/body.json')
-      .then(answer => { if (!answer.ok) throw new Error(`data/body.json: ${answer.status}`); return answer.json(); })
+    return this.#loading ??= loadJson('data/body.json')
       .then(sides => { this.sides = sides; })
       .catch(error => { this.#loading = undefined; throw error; });
   }

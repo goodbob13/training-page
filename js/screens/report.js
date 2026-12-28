@@ -145,7 +145,7 @@ export const summary = {
     const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' });
     return `${header(`<div class="hero">${face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
         ${tiles.length ? `<div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>` : ''}
-        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b></p>${button('go', 'today', 'Готово', { cls: 'go' })}` : ''}`)}<main>
+        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b></p>${button('go', 'today', 'Готово', { cls: 'go' })}` : params.edited ? button('go', 'today', 'Готово', { cls: 'go' }) : ''}`)}<main>
       ${params.edited ? block(s.shifts.length ? 'Максимумы пересчитаны' : 'Максимумы не изменились', s.shifts.length ? `<ul class="list">${s.shifts.map(x => changeLine({ ...x, reason: 'с учётом правки' })).join('')}</ul>` : '<p>Веса следующих тренировок остаются прежними.</p>') : ''}
       ${s.cycleFinished && !params.edited ? block('Что дальше', `<p>${esc(program.after)}</p>${button('go', 'today', 'Подобрать следующую', { cls: 'go' })}<div class="row">${button('go', 'maxes', 'Обновить максимумы')}${button('again', program.key, 'Пройти ещё раз')}</div>`) : ''}
       ${s.missed.length ? block('Не по плану', `<ul>${[...new Set(s.missed)].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
@@ -158,19 +158,28 @@ export const summary = {
 
   actions: {
     again: ({ app }, key) => app.push('setup', { key }),
-    effort: (context, effort) => { context.params.answer.effort = effort || null; amend(context); },
-    save: context => { amend(context); context.app.toast('Записано'); },
+    effort: (context, effort) => { context.params.answer.effort = effort || null; amend(context); context.app.render(); },
+    save: context => { amend(context); context.app.render(); context.app.toast('Записано'); },
     fix: ({ app, params }) => app.push('report', { edit: params.answer.id }),
   },
 
-  on: { input: ({ params }, field) => params.answer && readValue(params.answer.values, field) },
+  leave: context => { if (context.params.dirty) amend(context); }, // вписал веса и ушёл без «Сохранить»
+
+  on: {
+    input({ params }, field) {
+      if (!params.answer) return;
+      readValue(params.answer.values, field);
+      params.dirty = true;
+    },
+  },
 };
 
 /** Пересчитывает уже записанную тренировку с новыми подробностями. */
 function amend({ app, params }) {
+  params.dirty = false;
+  if (!app.coach.pastDays.some(x => x.id === params.answer.id)) return; // дневник заменили с другого устройства
   const { shifts, ...summary } = app.coach.amend(params.answer.id, params.answer), before = params.summary.shifts;
   params.summary = { ...summary, shifts: joined(before, shifts) };
-  app.render();
 }
 
 /** Складывает две правки подряд: было до первой, стало после второй. */

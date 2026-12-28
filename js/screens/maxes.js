@@ -52,7 +52,13 @@ function result(app, params, lift) {
   return now ? `${maxText(lift, now)}, ${SOURCE[source]}` : 'Не введён, можно оставить пустым';
 }
 
-function mistake(lift) {
+/** Первая ошибка в набранном, для сообщения. Пустая строка, если всё верно. */
+export function firstMistake(params) {
+  const lift = Object.keys(params.drafts ?? {}).find(x => params.drafts[x].w && !draft(params, x));
+  return lift ? `${LIFT[lift]}. ${mistake(lift)}` : '';
+}
+
+export function mistake(lift) {
   if (isTime(lift)) return lift === 'row' ? 'Нужно время, например 8:15' : 'Нужно время, например 27:30';
   if (isReps(lift)) return `Нужно число повторов от ${LIMITS[lift].join(' до ')}`;
   return `Нужен вес от ${LIMITS.max[0]} до ${LIMITS.max[1]} кг и до ${MAX_REPS} повторов`;

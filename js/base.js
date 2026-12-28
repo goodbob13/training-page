@@ -1,5 +1,6 @@
 // База знаний: упражнения, люди, кардиотренировки и питание. Загружает data/base-*.json один раз и ищет по ним.
 import { foodNames } from './food.js';
+import { loadJson } from './load.js';
 import { index, search } from './search.js';
 
 export const GROUPS = { legs: 'Ноги', glutes: 'Ягодицы', back: 'Спина', chest: 'Грудь', shoulders: 'Плечи', arms: 'Руки',
@@ -21,8 +22,7 @@ class Shelf {
 
   /** Ошибку сети отдаёт наверх, повторный вызов попробует снова. */
   load() {
-    return this.#loading ??= fetch(this.#file)
-      .then(answer => { if (!answer.ok) throw new Error(`${this.#file}: ${answer.status}`); return answer.json(); })
+    return this.#loading ??= loadJson(this.#file)
       .then(items => {
         this.items = items;
         this.byId = new Map(items.map(x => [x.id, x]));

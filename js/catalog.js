@@ -2,6 +2,7 @@
 
 import { grows } from './domain.js';
 import { buildHome } from './home.js';
+import { loadJson } from './load.js';
 import { simple } from './words.js';
 
 export const SPORTS = ['bb', 'up', 'pl', 'cf', 'hm'];
@@ -13,8 +14,7 @@ export class Catalog {
 
   /** Загружает направление один раз. Ошибку сети отдаёт наверх, повторный вызов попробует снова. */
   load(sport) {
-    this.#loading[sport] ??= fetch(`data/${sport}.json`)
-      .then(answer => { if (!answer.ok) throw new Error(`data/${sport}.json: ${answer.status}`); return answer.json(); })
+    this.#loading[sport] ??= loadJson(`data/${sport}.json`)
       .then(raw => this.add(sport, raw))
       .catch(error => { delete this.#loading[sport]; throw error; });
     return this.#loading[sport];

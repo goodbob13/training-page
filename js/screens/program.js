@@ -4,6 +4,7 @@ import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, 
 import { authorsOf, sportOf } from '../catalog.js';
 import { plainProgram } from '../directions.js';
 import { muscleText, phaseText } from '../words.js';
+import { mistake } from './maxes.js';
 import { choose } from './start.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
@@ -27,7 +28,7 @@ export const program = {
       <main>${plain && !mine ? tipBand(coach) : ''}${plain ? inPlainWords(p, plain) : `<section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>`}
       <section class="band soft"><div class="in"><h2>Программа тренировок</h2>
         ${weekButtons(p.weekCount, params.week)}<div id="onbar" class="on-bar">${onBar(context, p)}</div>${maxFields(coach, p)}
-        <div class="days" id="days">${weekPlan(coach, p, params.week)}</div></div></section>
+        <div class="days" id="days">${weekPlan(context, p)}</div></div></section>
       <section class="band"><div class="in"><h2>Подробнее</h2><div>${details(data, p)}</div></div></section></main>`;
   },
 
@@ -41,18 +42,44 @@ export const program = {
 
   on: {
     input(context, field) {
-      const { app, params } = context, lift = field.dataset.max;
+      const lift = field.dataset.max;
       if (!lift) return;
-      const value = isTime(lift) ? readTime(field.value) : read(field.value), [low, high] = LIMITS[lift] ?? LIMITS.max;
-      if (!(value >= low && value <= high)) return;
-      app.coach.enterMax(lift, value);
-      const p = app.coach.catalog.get(params.key);
-      document.getElementById('onbar').innerHTML = onBar(context, p);
-      document.getElementById('days').innerHTML = weekPlan(app.coach, p, params.week);
-      document.getElementById('known').textContent = knownText(app.coach, p);
+      const value = readMax(lift, field.value);
+      context.params.typed = value ? { [lift]: value } : {};
+      redraw(context);
+    },
+    /** Записываем, когда человек закончил набирать: иначе от «100», стёртого до «10», остался бы максимум 10 кг. */
+    blur(context, field) {
+      const { app, params } = context, lift = field.dataset.max, { typed } = params;
+      if (!lift || !typed) return;
+      params.typed = null;
+      const value = typed[lift], text = field.value.trim();
+      if (text === field.defaultValue) return redraw(context); // вернул как было
+      if (value) { app.coach.enterMax(lift, value); field.defaultValue = text; } else {
+        field.value = field.defaultValue;
+        if (text) app.toast(mistake(lift));
+      }
+      redraw(context);
     },
   },
 };
+
+/** Максимум из поля или null, если там пусто или ошибка. */
+function readMax(lift, text) {
+  const value = isTime(lift) ? readTime(text) : read(text), [low, high] = LIMITS[lift] ?? LIMITS.max;
+  return value >= low && value <= high ? isReps(lift) ? Math.round(value) : value : null;
+}
+
+const drawn = new WeakMap();
+/** Меняет только веса: поле, в котором человек пишет, остаётся на месте. */
+function redraw(context) {
+  const { app: { coach }, params } = context, p = coach.catalog.get(params.key);
+  document.getElementById('onbar').innerHTML = onBar(context, p);
+  const days = document.getElementById('days'), plan = weekPlan(context, p);
+  if (drawn.get(days) !== plan) days.innerHTML = plan; // то же самое не перерисовываем: человек мог как раз нажимать там кнопку
+  drawn.set(days, plan);
+  document.getElementById('known').textContent = knownText(coach, p, params.typed);
+}
 
 // ---------- Простыми словами ----------
 const ICONS = {
@@ -83,22 +110,22 @@ function howTo(p) {
 
 // ---------- План и веса ----------
 /** Максимумы к этой неделе: в идущем цикле от сегодняшних, в остальных программах с первой недели. */
-function maxesFor(coach, p, week) {
+function maxesFor({ app: { coach }, params }, p) {
   const { cycle } = coach.state;
-  return coach.maxesAtWeek(p, week, cycle?.program === p.key ? cycle.week : 0);
+  return coach.maxesAtWeek(p, params.week, cycle?.program === p.key ? cycle.week : 0, params.typed ?? {});
 }
 
-function onBar({ app, params }, p) {
-  const { coach } = app, lifts = heaviest(p.weeks[params.week].days.flatMap(d => d.items), maxesFor(coach, p, params.week), coach.step);
+function onBar(context, p) {
+  const { app, params } = context, { coach } = app, lifts = heaviest(p.weeks[params.week].days.flatMap(d => d.items), maxesFor(context, p), coach.step);
   return barPanel(lifts, params.lift ?? 0, coach.step, `, неделя ${params.week + 1}`, app.fresh(params, lifts));
 }
 
-function weekPlan(coach, p, number) {
-  const maxes = maxesFor(coach, p, number), week = p.weeks[number];
+function weekPlan(context, p) {
+  const { coach } = context.app, { week: number } = context.params, maxes = maxesFor(context, p), week = p.weeks[number];
   return `<p class="mut">Неделя ${number + 1}. ${esc(phaseText(week.phase))}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${warmupButton(p, number, i)}${dayTable(day, maxes, coach.step)}</div>`).join('') + tableHelp(week.days);
 }
 
-const knownText = (coach, p) => p.maxes.map(x => [x, coach.maxInfo(x).value]).filter(([, value]) => value)
+const knownText = (coach, p, typed) => p.maxes.map(x => [x, typed?.[x] ?? coach.maxInfo(x).value]).filter(([, value]) => value)
   .map(([x, value]) => `${LIFT[x].toLowerCase()} ${maxText(x, value)}`).join(', ') || 'пока не введены';
 
 function maxFields(coach, p) {
