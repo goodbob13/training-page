@@ -22,8 +22,8 @@ function start(key, maxes, user) {
 }
 const BIG = { squat: 150, bench: 100, deadlift: 180 };
 
-test('каждую из 140 программ можно пройти до конца', () => {
-  assert.equal(programs.length, 140);
+test('каждую из 164 программ можно пройти до конца', () => {
+  assert.equal(programs.length, 164);
   for (const program of programs) {
     const { coach } = start(program.key, {});
     const total = program.weeks.reduce((sum, w) => sum + w.days.length, 0);
@@ -220,7 +220,7 @@ test('подсобка: верх диапазона во всех подхода
 
 test('выбор целей и дней всегда ведёт к программе ровно с этими условиями', () => {
   const year = 365.25 * 864e5;
-  for (const sport of ['pl', 'bb', 'cf']) for (const years of [0.3, 3, 8]) for (const age of [16, 30, 65]) for (const sex of ['male', 'female']) {
+  for (const sport of ['pl', 'bb', 'up', 'cf']) for (const years of [0.3, 3, 8]) for (const age of [16, 30, 65]) for (const sex of ['male', 'female']) {
     const { coach, clock } = newCoach({ sex, birth: 2026 - age });
     coach.saveUser({ since: clock.now - years * year });
     coach.saveWishes({ sport, focus: null, days: null });

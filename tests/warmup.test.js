@@ -17,7 +17,7 @@ const ids = list => list.map(m => m.x.id);
 
 test('у каждого дня всех программ есть разминка под его упражнения', () => {
   let count = 0;
-  for (const sport of ['pl', 'bb', 'cf', 'hm']) {
+  for (const sport of ['pl', 'bb', 'up', 'cf', 'hm']) {
     for (const p of catalog.add(sport, read(sport)).programs) for (const week of p.weeks) for (const day of week.days) {
       if (!day.items.length) continue;
       const plan = warmupFor(day, shelf), name = `${p.key}: ${day.title}`;

@@ -3,7 +3,7 @@
 import { grows } from './domain.js';
 import { buildHome } from './home.js';
 
-export const SPORTS = ['bb', 'pl', 'cf', 'hm'];
+export const SPORTS = ['bb', 'up', 'pl', 'cf', 'hm'];
 export const sportOf = key => key.slice(0, 2);
 
 export class Catalog {
