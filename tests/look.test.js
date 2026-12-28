@@ -62,3 +62,12 @@ test('все рисунки из кода и стилей лежат на мес
   for (const [, name] of heroes.matchAll(/'([a-z-]+)'/g)) assert.ok(drawn(name), name);
   assert.ok(count > 5);
 });
+
+test('штанга на экране загрузки ничего не догружает: она нужна как раз при плохой связи', () => {
+  const html = readFileSync(new URL('index.html', root), 'utf8'), roll = html.match(/<div class="roll"[\s\S]*?<\/div>\n<h1>/)?.[0];
+  assert.ok(roll, 'штанги нет в index.html');
+  assert.doesNotMatch(roll, /<img|<image|url\(|src=|href="[^#]/);
+  const css = readFileSync(new URL('css/app.css', root), 'utf8');
+  for (const [rule] of css.matchAll(/^\.(roll|wait|mini)[^{]*\{[^}]*\}/gm)) assert.doesNotMatch(rule, /url\((?!"data:)/);
+  for (const name of ['turn', 'floor', 'appear', 'breathe']) assert.ok(css.includes(`@keyframes ${name} `), name);
+});

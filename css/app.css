@@ -225,8 +225,30 @@ header.ask { background: linear-gradient(var(--top), var(--bg) 420px); }
 .pick button b { font-weight: 600; }
 .pick button { hyphens: auto; }
 
+/* ---------- Загрузка: штанга катится по помосту ---------- */
+/* Каждый слой крутит видеокарта, поэтому штанга не замирает, пока телефон разбирает код. Ничего не догружает */
+.roll { position: relative; width: min(320px, 100%); aspect-ratio: 320 / 206; animation: appear .3s .15s backwards; }
+.roll svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.roll .disk { inset: 30.1% auto auto 5.625%; width: 40%; height: auto; will-change: transform; animation: turn 2.4s linear infinite; }
+.roll .far { inset: 4.854% auto auto 53.75%; }
+/* За оборот блин проходит 402 единицы: это 4 пары досок по 100,5. Поэтому он катится, а не скользит */
+.roll .floor { position: absolute; inset: 63.1% -10% 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, #0000, #000 22% 78%, #0000); mask: linear-gradient(90deg, #0000, #000 22% 78%, #0000); }
+.roll .floor svg { width: 187.5%; will-change: transform; animation: floor .6s linear infinite; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes breathe { 50% { opacity: .55; } }
+@keyframes turn { to { transform: rotate(1turn); } }
+@keyframes floor { to { transform: translateX(-13.958%); } }
+.wait { overflow: hidden; }
+.wait .in { margin-block: auto; justify-items: center; text-align: center; }
+.wait .top { position: absolute; top: calc(24px + var(--safe-top)); left: var(--side); }
+/* Маленький блин: нажатие ждёт загрузку, а экран остаётся на месте */
+.mini { display: inline-block; width: 28px; height: 28px; vertical-align: middle; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Ccircle r='31' fill='%23e02536' stroke='%23a81626' stroke-width='2'/%3E%3Cpath d='M-20-12A23 23 0 0 1 20-12M20 12A23 23 0 0 1-20 12' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ccircle r='8' fill='%23cfd8e4' stroke='%238f1422' stroke-width='5'/%3E%3C/svg%3E") center / contain no-repeat; animation: turn 1.2s linear infinite; }
+#spin { display: none; position: fixed; z-index: 3; inset: 0; width: 72px; height: 72px; margin: auto; pointer-events: none; }
+#view.busy + #spin { display: block; }
+
 @media (prefers-reduced-motion: reduce) {
   *, .bar.put g, #sky i { animation: none !important; transition: none !important; }
+  .roll, .mini { animation: breathe 2.4s ease-in-out infinite !important; } /* без вращения, но видно, что приложение не зависло */
 }
 @media (max-width: 360px) {
   #nav button { font-size: 12.5px; letter-spacing: -.01em; }

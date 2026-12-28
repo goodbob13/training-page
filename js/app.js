@@ -36,6 +36,7 @@ const TABS = [
 const FIRST = ['welcome', 'help', 'quiz', 'advice', 'direction', 'list', 'about', 'homeGear', 'weights', 'setup'];
 const WAIT = 600; // мс: ждём дольше, значит, показываем, что идёт загрузка
 const view = document.getElementById('view'), nav = document.getElementById('nav'), toast = document.getElementById('toast');
+const ROLL = view.querySelector?.('.roll')?.outerHTML ?? ''; // штанга из index.html: берём, пока её не сменил первый экран
 
 function isWinter(now = new Date()) { // с 1 декабря по 14 января
   return now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 14);
@@ -193,17 +194,17 @@ class App {
   }
 
   /** Экран вместо обычного: загрузка или ошибка. Уйти с него можно всегда. */
-  #notice(html) {
+  #notice(html, cls = 'band') {
     this.#shown = this.#route;
     view.classList.remove('busy');
-    view.innerHTML = header(this.backButton() + html);
+    view.innerHTML = header(this.backButton() + html).replace('class="band"', `class="${cls}"`);
     this.#drawNav();
     telegram.showBack(this.#stack.length > 0);
   }
 
   #loading(top) {
     if (!top) return view.classList.add('busy');
-    this.#notice('<h1 tabindex="-1">Загружаю…</h1><p>Связь медленная, подожди немного.</p>');
+    this.#notice(`${ROLL}<h1 tabindex="-1">Загружаю…</h1><p>Связь медленная, подожди немного.</p>`, 'band ask wait');
     scrollTo(0, 0);
   }
 
