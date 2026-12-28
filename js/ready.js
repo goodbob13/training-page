@@ -28,8 +28,22 @@
   // она показывала бы прошлую версию файлов
   if (location.protocol !== 'https:' || !navigator.serviceWorker) return;
   // Программы и рисунки страница могла скачать раньше, чем копия заработала: просим сохранить и их
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    navigator.serviceWorker.controller?.postMessage({ keep: performance.getEntriesByType('resource').map(x => x.name) });
+  const worker = navigator.serviceWorker, tell = message => worker.controller?.postMessage(message);
+  worker.addEventListener('controllerchange', () => tell({ keep: performance.getEntriesByType('resource').map(x => x.name) }));
+  addEventListener('load', () => worker.register('sw.js').catch(console.warn));
+
+  // Новая версия не успела скачаться к запуску. Сами страницу не перезагружаем: человек может заполнять отчёт
+  worker.addEventListener('message', event => {
+    if (event.data !== 'fresh' || document.getElementById('fresh')) return;
+    const update = document.createElement('button');
+    update.type = 'button';
+    update.id = 'fresh';
+    update.textContent = 'Вышла новая версия. Обновить';
+    update.addEventListener('click', () => location.reload());
+    document.body.append(update);
   });
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.warn));
+  worker.startMessages();
+  const ask = () => tell({ fresh: true });
+  addEventListener('load', ask);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ask(); }); // приложение могли свернуть на день
 })();
