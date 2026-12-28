@@ -6,7 +6,6 @@
   if (root.dataset.frame === 'foreign') return; // чужой сайт, см. js/frame.js
 
   const tg = window.Telegram?.WebApp, inside = !!tg?.platform && tg.platform !== 'unknown';
-  root.dataset.theme = inside ? tg.colorScheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (inside) try { tg.ready(); } catch { /* заставка пропадёт сама после загрузки страницы */ }
 
   // Приложение заменяет всё содержимое #view, поэтому после запуска подсказке показаться негде

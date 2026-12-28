@@ -25,7 +25,7 @@ export const program = {
         ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, plain ? 'Начать заниматься' : 'Выбрать эту программу', { cls: 'go' })}`)}
       <main>${plain ? inPlainWords(p, plain) : `<section class="band"><div class="in"><h2>Как заниматься</h2>${howTo(p)}</div></section>`}
       <section class="band soft"><div class="in"><h2>Программа тренировок</h2>
-        ${weekButtons(p.weekCount, params.week)}<div id="onbar" class="blue">${onBar(context, p)}</div>${maxFields(coach, p)}
+        ${weekButtons(p.weekCount, params.week)}<div id="onbar" class="on-bar">${onBar(context, p)}</div>${maxFields(coach, p)}
         <div class="days" id="days">${weekPlan(coach, p, params.week)}</div></div></section>
       <section class="band"><div class="in"><h2>Подробнее</h2><div>${details(data, p)}</div></div></section></main>`;
   },
