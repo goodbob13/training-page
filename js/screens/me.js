@@ -114,7 +114,7 @@ export const profile = {
         <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
         <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`)}</div></div></section>
       <section class="band soft"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
-        <p>Своего сервера у приложения нет, аналитики и рекламы тоже. Анкету и дневник никому не отправляю.</p>
+        <p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram. Своего сервера, аналитики и рекламы у приложения нет. Сама страница загружается с GitHub, и он, как любой сайт, видит IP-адрес, но не твои записи.</p>
         <div class="row">${app.winter ? button('festive', '', prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : ''}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;
   },
 
@@ -130,10 +130,6 @@ export const profile = {
     activity: ({ app }, activity) => setFood(app, { ...app.coach.state.food, activity }),
     careful: ({ app }) => setFood(app, { ...app.coach.state.food, careful: !app.coach.state.food.careful }),
     festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
-    erase: async ({ app }) => {
-      if (!await app.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
-      app.open('welcome', {}, () => app.store.erase());
-    },
   },
 
   on: {
