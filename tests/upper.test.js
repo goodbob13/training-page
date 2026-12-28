@@ -46,4 +46,12 @@ test('в последнюю неделю есть проверка, она об�
 test('помощь гравитрона не принимаем за вес, который надо прибавлять', () => {
   const items = programs.flatMap(p => p.weeks.flatMap(itemsOf)).filter(x => x.name === 'Подтягивания в гравитроне');
   assert.ok(items.length && items.every(x => !x.loaded && x.harder));
+
+  const { coach } = newCoach({ since: Date.UTC(2026, 6, 1) });
+  coach.startCycle(catalog.get('up_beg_strength'));
+  const spot = () => coach.current.day.items.findIndex(x => x.name === 'Подтягивания в гравитроне');
+  assert.equal(coach.aim(coach.current.day.items[spot()]), null);
+  coach.report({ marks: {}, values: { [spot()]: { reps: 8 } } });
+  coach.skipDay();
+  assert.deepEqual(coach.aim(coach.current.day.items[spot()]), { reps: 5, harder: true });
 });
