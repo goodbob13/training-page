@@ -121,7 +121,13 @@ class App {
       return;
     }
     if (draw !== this.#draw) return;
-    const html = screen.render(context);
+    let html;
+    try {
+      html = screen.render(context);
+    } catch (error) { // повреждённая запись или программа изменилась: не оставляем человека с пустым экраном
+      console.error(error);
+      return this.#broken();
+    }
     if (!html) return;
     const kept = new Map([...view.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, x.scrollLeft]));
     const opened = new Set(top ? [] : [...view.querySelectorAll('details[data-open][open]')].map(x => x.dataset.open));
@@ -143,6 +149,14 @@ class App {
 
   #fail() {
     view.innerHTML = header(`<h1 tabindex="-1">Программы не загрузились</h1><p>Проверь связь и попробуй ещё раз. Дневник на месте.</p>${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}`);
+  }
+
+  #broken() {
+    const { cycle } = this.coach.state;
+    view.innerHTML = header(`<h1 tabindex="-1">Экран не открылся</h1><p>Похоже, запись в дневнике повреждена или программа с тех пор изменилась. Попробуй ещё раз.${cycle ? ' Не помогло? Останови программу: максимумы и дневник останутся.' : ''}</p>
+      ${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}${cycle ? button('drop', '', 'Остановить программу', { cls: 'wide' }) : ''}<div>${button('erase', '', 'Удалить мои данные', { cls: 'plain' })}</div>`);
+    this.#drawNav();
+    nav.hidden = false;
   }
 
   #drawNav() {
@@ -176,11 +190,21 @@ class App {
     return new Promise(answer => dialog.addEventListener('close', () => { dialog.remove(); answer(dialog.returnValue === 'yes'); }));
   }
 
+  /** Удаляет все данные человека, если он подтвердил. */
+  async erase() {
+    if (!await this.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
+    let erased;
+    this.open('welcome', {}, () => { erased = this.store.erase(); });
+    this.toast(await erased ? 'Все данные удалены' : 'На этом устройстве всё удалено. Облако Telegram не ответило: открой приложение ещё раз при связи, и я сотру данные и там');
+  }
+
   // ---------- События ----------
   #act(name, value) {
     toast.classList.remove('on');
     if (name === 'back') return this.back();
     if (name === 'retry') return this.render();
+    if (name === 'erase') return this.erase();
+    if (name === 'drop') { this.coach.stopCycle(); return this.open('today'); }
     if (name === 'go') return ['plan', 'maxes', 'past'].includes(value) ? this.push(value) : this.open(value);
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
     if (name === 'warmup') { // «ключ программы/неделя/день», неделя и день с нуля
@@ -219,4 +243,9 @@ function storage() {
   try { return window.localStorage; } catch { return null; } // приватный режим
 }
 
-new App().start();
+if (document.documentElement.dataset.frame === 'foreign') { // нас вставили в чужой сайт, см. js/frame.js
+  view.innerHTML = header(`<h1 tabindex="-1">Открой меня напрямую</h1><p>Этот сайт показывает приложение внутри себя, а здесь твои данные не защищены. Ничего сюда не вводи.</p>
+    <p><a href="${esc(location.origin + location.pathname)}" target="_blank" rel="noopener">Открыть Блин Блиныча</a></p>`);
+} else {
+  new App().start();
+}

@@ -110,6 +110,52 @@ test('удаление стирает дневник и в облаке, и на
   assert.ok(![...sky.data.values()].some(v => v.includes('Присед')));
 });
 
+test('удалённое не возвращается с устройства, которое было без связи', async () => {
+  for (const late of [false, true]) { // правка на втором устройстве до удаления и после него
+    const sky = cloud(), a = await device(sky), start = Date.now() - 1000;
+    a.state.user = { sex: 'male' };
+    a.state.log.push(workout(start));
+    a.save();
+    await a.flush();
+    const b = await device(sky), offline = () => { b.state.log.push(workout(start + 1)); b.save(); };
+    if (!late) offline();
+    await wait(3);
+    assert.equal(await a.erase(), true);
+    await wait(3);
+    if (late) offline();
+    await b.pull();
+    assert.equal(b.state.user, null, `late: ${late}`);
+    assert.equal(b.state.log.length, 0, `late: ${late}`);
+    await b.flush();
+    assert.ok(![...sky.data.values()].some(v => v.includes('Присед')));
+  }
+});
+
+test('удаление без связи доходит до облака после перезапуска', async () => {
+  const sky = cloud(), a = await device(sky), local = memory();
+  a.state.user = { sex: 'male' };
+  a.state.log.push(workout(1));
+  a.save();
+  await a.flush();
+  sky.broken = true;
+  const b = await device(sky, local); // облако ни разу не ответило
+  assert.equal(await b.erase(), false);
+  sky.broken = false;
+  const again = await device(sky, local);
+  assert.equal(again.state.user, null);
+  assert.ok(![...sky.data.values()].some(v => v.includes('Присед')));
+});
+
+test('после удаления новые тренировки сохраняются как обычно', async () => {
+  const sky = cloud(), a = await device(sky);
+  await a.erase();
+  await wait(2);
+  a.state.log.push(workout(Date.now()));
+  a.save();
+  await a.flush();
+  assert.equal((await device(sky)).state.log.length, 1);
+});
+
 test('два аккаунта на одном телефоне не видят дневники друг друга', async () => {
   const local = memory(), a = await device(null, local, '1');
   a.state.user = { sex: 'male' };
