@@ -1,12 +1,12 @@
 // Пара слов о человеке, подбор программы и ввод максимумов перед стартом. Первый экран и помощь с выбором лежат в help.js.
-import { BAR, LEVELS, LIMITS } from '../domain.js';
+import { BAR, LEVELS, LIMITS, born } from '../domain.js';
 import { sportOf } from '../catalog.js';
 import { MONTHS, needsWords } from '../directions.js';
 import { platesWords } from '../plain.js';
 import { LEVEL_SHORT, ask, barbell, button, days, esc, face, facet, header, heaviest, kg, minutes, plural, read, sexButtons, sportAbout, sportButtons, tipBand, weeks } from '../ui.js';
 import { dayChoices, goalChoices, programButton } from './catalog.js';
 import { homeActions, homePick, homeSetup } from './home.js';
-import { commitLifts, liftEvents, liftFields, liftHeader } from './maxes.js';
+import { commitLifts, firstMistake, liftEvents, liftFields, liftHeader } from './maxes.js';
 
 const MONTH = 30.44 * 864e5;
 export const EXPERIENCE = { 0: 'Меньше 3 месяцев', 6: 'От 3 до 12 месяцев', 18: '1–2 года', 42: '2–5 лет', 84: 'Больше 5 лет' };
@@ -14,7 +14,7 @@ export const sinceMonths = months => Date.now() - months * MONTH;
 const CAREFUL = '<p><small>Травма, беременность, болезнь сердца или давление? Сначала поговори с врачом. Острая боль на тренировке значит «стоп».</small></p>';
 
 // ---------- О себе ----------
-// Ответы нового человека копятся в app.draft: {level, start, sex, age, weight}. В дневник они уходят, когда известно всё.
+// Ответы нового человека копятся в app.draft: {level, guess, start, sex, age, weight}. В дневник они уходят, когда известно всё.
 export const aboutFields = draft => `${sexButtons(draft.sex)}<div class="fields">
   <label>Возраст, лет<input data-about="age" inputmode="numeric" autocomplete="off" value="${esc(draft.age ?? '')}"></label>
   <label>Вес, кг<input data-about="weight" inputmode="decimal" autocomplete="off" value="${esc(draft.weight ?? '')}"></label></div>`;
@@ -41,7 +41,7 @@ const monthsOf = ({ level, start }) => MONTHS[level === 'beginner' ? start ?? le
 export function saveAbout(app, months = monthsOf(app.draft)) {
   const { coach, draft } = app, problem = missing(draft);
   if (problem) { app.toast(problem); return false; }
-  coach.saveUser({ sex: draft.sex, birth: new Date().getFullYear() - read(draft.age), since: sinceMonths(months), weight: read(draft.weight) });
+  coach.saveUser({ sex: draft.sex, ...born(read(draft.age)), since: sinceMonths(months), weight: read(draft.weight) });
   return true;
 }
 
@@ -64,7 +64,7 @@ export const about = {
   actions: {
     sex: aboutEvents.sex,
     experience: ({ app }, answer) => {
-      Object.assign(app.draft, answer === 'new' ? { level: 'new', trained: false } : { level: null, trained: true });
+      Object.assign(app.draft, answer === 'new' ? { level: 'new', trained: false, guess: false } : { level: null, trained: true, guess: false });
       return app.render();
     },
     start: ({ app }, answer) => { app.draft.start = answer; return app.render(); },
@@ -92,7 +92,7 @@ export async function choose(app, key) {
   await app.need(sportOf(key));
   const program = coach.catalog.get(key);
   if (!coach.state.user || draft.level) { // человек ещё знакомится: он мог вернуться и ответить иначе
-    draft.level ??= program.level;
+    if (!draft.level || draft.guess) Object.assign(draft, { level: program.level, guess: true }); // опыт не называл: судим по программе, на которой остановился
     if (missing(draft) || (draft.level === 'beginner' && !draft.start)) return app.push(needsWords(draft.level) ? 'about' : 'setup', { key });
     saveAbout(app);
   }
@@ -174,9 +174,9 @@ export const recommend = {
 
 /** Новое пожелание. Число дней, под которое у новой цели нет программ, забываем. */
 async function wish({ app, params }, fields) {
+  await app.need(fields.sport ?? app.coach.state.wishes.sport);
   Object.assign(params, { more: false, homeStep: null });
   app.coach.saveWishes(fields);
-  await app.need(app.coach.state.wishes.sport);
   if (app.coach.state.wishes.sport === 'hm') return app.render({ top: true });
   const { focus, days: wanted } = app.coach.recommend();
   app.coach.saveWishes({ focus, days: wanted });
@@ -209,6 +209,8 @@ export const setup = {
     show: (context, lift) => liftEvents.show(context, lift),
     start: async context => {
       const { app, params } = context, { coach } = app, program = coach.catalog.get(params.key), fresh = !coach.state.user;
+      const wrong = firstMistake(params);
+      if (wrong) return app.toast(wrong);
       if (fresh && !saveAbout(app)) return;
       commitLifts(context);
       // Прежде подбор сам прятал такие программы от подростков. Теперь программу выбирают раньше, чем называют возраст

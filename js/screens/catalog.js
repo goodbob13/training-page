@@ -55,7 +55,7 @@ export const catalog = {
 };
 
 function change({ app, params }, fields) {
-  Object.assign(views[params.sport], fields);
+  Object.assign(viewOf(app.coach, params.sport), fields);
   return app.render();
 }
 
@@ -85,7 +85,7 @@ export const list = {
 
   actions: {
     ...catalog.actions,
-    level: (context, level) => { context.app.draft.level = level; return change(context, { level, all: false }); },
+    level: (context, level) => { Object.assign(context.app.draft, { level, guess: false }); return change(context, { level, all: false }); },
   },
 };
 

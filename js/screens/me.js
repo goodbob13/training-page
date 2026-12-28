@@ -1,5 +1,5 @@
 // Вкладки «Прогресс» и «Профиль».
-import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
+import { BENCHMARKS, LIMITS, STRENGTH, born } from '../domain.js';
 import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
@@ -167,7 +167,7 @@ export const profile = {
       const value = read(field.value), [low, high] = LIMITS[name];
       if (!(value >= low && value <= high) || (name === 'age' && value % 1)) { app.toast(`Нужно число от ${low} до ${high}`); return app.render(); }
       if (value === app.coach.athlete[name]) return;
-      app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
+      app.coach.saveUser(name === 'age' ? born(value) : { weight: value });
       app.toast('Сохранено');
     },
   },

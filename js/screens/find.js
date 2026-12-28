@@ -28,7 +28,7 @@ export function prepareFind(app) {
   if (finder) return Promise.resolve();
   failed = false;
   const { catalog } = app.coach;
-  return loading ??= Promise.all([people.load(), exercises.load(), ...SPORTS.map(x => catalog.sport(x) ?? app.need(x))])
+  return loading ??= Promise.all([people.load(), exercises.load(), ...SPORTS.map(x => catalog.load(x))])
     .then(() => { finder = new Finder(Object.fromEntries(SPORTS.map(x => [x, catalog.sport(x)])), people.items, exercises.items); })
     .catch(error => { console.warn(error); failed = true; })
     .finally(() => { loading = null; });

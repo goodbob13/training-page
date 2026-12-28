@@ -169,10 +169,10 @@ export class Coach {
 
   get currentSport() { return this.state.cycle && sportOf(this.state.cycle.program); }
 
-  /** Максимумы к указанной неделе цикла, если всё идёт по плану. */
-  maxesAtWeek(program, week, fromWeek = 0) {
+  /** Максимумы к указанной неделе цикла, если всё идёт по плану. typed: цифры, которые человек набирает прямо сейчас. */
+  maxesAtWeek(program, week, fromWeek = 0, typed = {}) {
     const growth = (1 + d.weeklyGrowth(program, this.athlete?.age ?? 30)) ** (week - fromWeek);
-    return Object.fromEntries(Object.entries(this.shownMaxes()).map(([x, v]) => [x, d.grows(program, x) ? v * growth : v]));
+    return Object.fromEntries(Object.entries({ ...this.shownMaxes(), ...typed }).map(([x, v]) => [x, d.grows(program, x) ? v * growth : v]));
   }
 
   /** Совет после перерыва. Считаем от последней тренировки или от прошлого такого решения. */

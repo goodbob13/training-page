@@ -34,14 +34,20 @@ const TABS = [
 ];
 // Экраны знакомства. Если тем временем с другого устройства пришёл дневник, они уже не нужны
 const FIRST = ['welcome', 'help', 'quiz', 'advice', 'direction', 'list', 'about', 'homeGear', 'weights', 'setup'];
+const WAIT = 600; // мс: ждём дольше, значит, показываем, что идёт загрузка
 const view = document.getElementById('view'), nav = document.getElementById('nav'), toast = document.getElementById('toast');
 
 function isWinter(now = new Date()) { // с 1 декабря по 14 января
   return now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 14);
 }
 
+/** Действие прервано: нет связи или человек уже ушёл с экрана. */
+class Stopped extends Error {}
+
 class App {
   #route = null;      // {name, params}
+  #shown = null;      // чей экран сейчас нарисован: пока новый грузится, на странице ещё прежний
+  #waiting = false;   // нажатие ждёт загрузку программ
   #stack = [];
   #draw = 0;          // номер отрисовки: устаревшие ждать не нужно
   #toastTimer = 0;
@@ -93,6 +99,9 @@ class App {
   }
 
   async back() {
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) return dialog.close('no'); // «Назад» в Telegram отвечает на вопрос отказом, а не уводит экран из-под него
+    document.activeElement?.blur?.(); // сохраняем набранное
     if (this.#screen.back?.(this.#context)) return;
     this.#leave();
     const route = this.#stack.pop() ?? { name: 'today', params: {} };
@@ -124,15 +133,16 @@ class App {
   // ---------- Отрисовка ----------
   async render({ top = false } = {}) {
     const draw = ++this.#draw, context = this.#context, screen = this.#screen;
+    const late = setTimeout(() => { if (draw === this.#draw) this.#loading(top); }, WAIT);
     try {
       await screen.ready?.(context);
-      const missing = (screen.sports?.(context) ?? []).filter(sport => !this.coach.catalog.sport(sport));
-      if (missing.length) await Promise.all(missing.map(sport => this.need(sport)));
+      const { catalog } = this.coach, missing = (screen.sports?.(context) ?? []).filter(sport => !catalog.sport(sport));
+      if (missing.length) await Promise.all(missing.map(sport => catalog.load(sport)));
     } catch (error) {
       console.warn(error);
       if (draw === this.#draw) this.#fail();
       return;
-    }
+    } finally { clearTimeout(late); }
     if (draw !== this.#draw) return;
     let html;
     try {
@@ -142,6 +152,8 @@ class App {
       return this.#broken();
     }
     if (!html) return;
+    this.#shown = this.#route;
+    view.classList.remove('busy');
     const kept = new Map([...view.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, x.scrollLeft]));
     const opened = new Set(top ? [] : [...view.querySelectorAll('details[data-open][open]')].map(x => x.dataset.open));
     view.innerHTML = html;
@@ -161,10 +173,43 @@ class App {
   /** Дорисовывает экран, если человек ещё на нём. */
   refresh(name) { if (this.#route.name === name) return this.render(); }
 
-  need(sport) { return this.coach.catalog.load(sport); }
+  /** Загружает программы, нужные для нажатия. Не вышло или человек ушёл с экрана: дальше действие не идёт. */
+  async need(sport) {
+    const { catalog } = this.coach, route = this.#route;
+    if (catalog.sport(sport)) return;
+    const late = setTimeout(() => view.classList.add('busy'), WAIT);
+    this.#waiting = true;
+    try {
+      await catalog.load(sport);
+    } catch (error) {
+      if (route === this.#route) this.toast('Программы не загрузились. Проверь связь и нажми ещё раз');
+      throw new Stopped(error.message);
+    } finally {
+      clearTimeout(late);
+      view.classList.remove('busy');
+      this.#waiting = false;
+    }
+    if (route !== this.#route) throw new Stopped('Открыт другой экран');
+  }
+
+  /** Экран вместо обычного: загрузка или ошибка. Уйти с него можно всегда. */
+  #notice(html) {
+    this.#shown = this.#route;
+    view.classList.remove('busy');
+    view.innerHTML = header(this.backButton() + html);
+    this.#drawNav();
+    telegram.showBack(this.#stack.length > 0);
+  }
+
+  #loading(top) {
+    if (!top) return view.classList.add('busy');
+    this.#notice('<h1 tabindex="-1">Загружаю…</h1><p>Связь медленная, подожди немного.</p>');
+    scrollTo(0, 0);
+  }
 
   #fail() {
-    view.innerHTML = header(`<h1 tabindex="-1">Программы не загрузились</h1><p>Проверь связь и попробуй ещё раз. Дневник на месте.</p>${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}`);
+    this.#notice(`<h1 tabindex="-1">Не получилось загрузить</h1><p>Проверь связь и попробуй ещё раз. Дневник на месте.</p>${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}`);
+    nav.hidden = false;
   }
 
   /** Ошибка на экране. Дневник показывают только «Сегодня» и «Прогресс»: лишь там дело может быть в записи, и лишь там есть чем её поправить. */
@@ -172,9 +217,8 @@ class App {
     const { cycle, user } = this.coach.state, record = user && ['today', 'progress'].includes(this.#screen.tab);
     const help = !record ? 'Это ошибка в приложении, твой дневник в порядке. Попробуй ещё раз или открой другой раздел.'
       : cycle ? 'Попробуй ещё раз. Не помогло? Останови программу: максимумы и дневник останутся.' : 'Попробуй ещё раз. Не помогает уже несколько дней? Тогда остаётся начать с чистого дневника.';
-    view.innerHTML = header(`<h1 tabindex="-1">Экран не открылся</h1><p>${help}</p>${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}${!record ? ''
+    this.#notice(`<h1 tabindex="-1">Экран не открылся</h1><p>${help}</p>${button('retry', '', 'Попробовать ещё раз', { cls: 'go' })}${!record ? ''
       : cycle ? button('drop', '', 'Остановить программу', { cls: 'wide' }) : `<div>${button('erase', '', 'Удалить мои данные', { cls: 'plain' })}</div>`}`);
-    this.#drawNav();
     nav.hidden = false;
   }
 
@@ -206,6 +250,7 @@ class App {
   }
 
   #dialog(title, html) {
+    if (document.querySelector('dialog[open]')) return Promise.resolve(false); // второе нажатие подряд
     const dialog = document.createElement('dialog');
     dialog.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${html}</form>`;
     document.body.append(dialog);
@@ -251,23 +296,30 @@ class App {
     return this.#screen.actions?.[name]?.(this.#context, value);
   }
 
+  /** Нажатия и ввод относятся к экрану, который виден. Пока грузится следующий, прежний их не принимает. */
+  get #live() { return !!this.#route && this.#shown === this.#route && !this.#waiting; }
+
+  async #run(name, value) {
+    try { await this.#act(name, value); } catch (error) { if (!(error instanceof Stopped)) throw error; }
+  }
+
   #listen() {
     document.addEventListener('click', event => {
       const target = event.target.closest('[data-do]'), link = event.target.closest('a[href^=http]');
       if (link) { event.preventDefault(); return telegram.openLink(link.href); }
-      if (!target) return;
+      if (!target || (view.contains(target) && !this.#live)) return;
       const field = document.activeElement;
       if (field?.matches?.('input') && field !== target) field.blur(); // сначала сохраняем набранное
-      this.#act(target.dataset.do, target.dataset.v);
+      this.#run(target.dataset.do, target.dataset.v);
     });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || !event.target.matches?.('input')) return;
       const action = event.target.dataset.enter;
-      if (action) this.#act(action, ''); else event.target.blur();
+      if (action && this.#live) this.#run(action, ''); else event.target.blur();
     });
-    document.addEventListener('input', event => this.#screen?.on?.input?.(this.#context, event.target));
-    document.addEventListener('focusin', event => event.target.matches?.('input') && this.#screen?.on?.focus?.(this.#context, event.target));
-    document.addEventListener('focusout', event => event.target.matches?.('input') && this.#screen?.on?.blur?.(this.#context, event.target, event.relatedTarget));
+    document.addEventListener('input', event => this.#live && this.#screen.on?.input?.(this.#context, event.target));
+    document.addEventListener('focusin', event => event.target.matches?.('input') && this.#live && this.#screen.on?.focus?.(this.#context, event.target));
+    document.addEventListener('focusout', event => event.target.matches?.('input') && this.#live && this.#screen.on?.blur?.(this.#context, event.target, event.relatedTarget));
     for (const type of ['pointermove', 'pointerdown']) document.addEventListener(type, traceChart);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return this.store.flush();
