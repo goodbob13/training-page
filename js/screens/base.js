@@ -18,7 +18,7 @@ const view = { kind: 'exercises', query: '', group: null, sport: null, all: fals
 const disc = (x, cls = '') => `<span class="disc ${x.sports[0]} ${cls}" aria-hidden="true">${esc(x.name.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`;
 const role = x => x.role.map(r => r === 'coach' ? 'тренер' : x.woman ? 'спортсменка' : 'спортсмен').join(' и ');
 const sportsOf = x => x.sports.map(s => SPORT[s][2] ?? SPORT[s][0].toLowerCase()).join(', ');
-const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.name)}</b><small>${esc(role(x))}, ${sportsOf(x)}</small></span>`, { cls: 'card' });
+export const personButton = x => button('person', x.id, `${disc(x)}<span><b>${esc(x.name)}</b><small>${esc(role(x))}, ${sportsOf(x)}</small></span>`, { cls: 'card' });
 
 // ---------- Поиск ----------
 export const base = {

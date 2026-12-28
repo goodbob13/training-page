@@ -71,6 +71,17 @@ function item(raw, data) {
   };
 }
 
+/** Что внутри программы, без разбора всех недель в объекты: {moves: сколько подходов у каждого упражнения, complexes: текст комплексов}. */
+export function contents(data, p) {
+  const moves = new Map(), complexes = new Set();
+  for (const [, days] of Object.getPrototypeOf(p).weeks) for (const [, items] of days) for (const x of items) {
+    const name = data.ex[x[0]][0];
+    if (x[12]) complexes.add([x[12][0], x[12][1], ...x[12][2]].join(' '));
+    else moves.set(name, (moves.get(name) ?? 0) + x[1]);
+  }
+  return { moves, complexes: [...complexes].join(' ') };
+}
+
 /** Движения, вес или повторы которых на этой неделе считаются от максимума. */
 export function strengthLifts(program, week) {
   const items = program.weeks[week].days.flatMap(d => d.items);
