@@ -24,7 +24,7 @@ export const emptyState = () => ({
   finished: null,   // последний законченный цикл, пока не начат новый
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
-  prefs: { festive: true },
+  prefs: { festive: true, explain: false }, // explain: план словами и с картинками, для начинающих
   erased: 0,        // когда дневник удалили: более старые тренировки с других устройств не возвращаем
   food: null,       // личная норма питания {height, activity, goal, careful}; null: выключена
 });

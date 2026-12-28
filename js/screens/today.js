@@ -1,11 +1,19 @@
 // Вкладка «Сегодня»: день перед тренировкой, план цикла и итоги.
-import { barPanel, button, dayTable, days, esc, face, header, heaviest, warmupButton, weekButtons, weeks } from '../ui.js';
+import { exercises } from '../base.js';
+import { plainDayTitle } from '../directions.js';
+import { barPanel, button, dayTable, days, esc, explainSwitch, face, header, heaviest, warmupButton, weekButtons, weeks } from '../ui.js';
 import { outcome } from './past.js';
+import { plainDay } from './plain.js';
 import { recommend } from './start.js';
 
 const share = ({ cycle, program }) => {
   const total = program.weeks.reduce((sum, w) => sum + w.days.length, 0);
   return (program.weeks.slice(0, cycle.week).reduce((sum, w) => sum + w.days.length, 0) + cycle.day) / total;
+};
+/** Какая это тренировка по счёту, без дней отдыха. */
+const place = ({ cycle, program }) => {
+  const all = program.weeks.flatMap((w, week) => w.days.filter(d => d.items.length).map(d => ({ week, i: w.days.indexOf(d) })));
+  return `Тренировка ${all.filter(x => x.week < cycle.week || (x.week === cycle.week && x.i <= cycle.day)).length} из ${all.length}`;
 };
 const progressBar = part => `<div class="progress" role="img" aria-label="Пройдено ${Math.round(part * 100)}%"><i style="width:${part * 100}%"></i></div>`;
 
@@ -13,18 +21,21 @@ export const today = {
   tab: 'today',
   sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : recommend.sports({ app }),
 
+  /** Картинки нужны только подробному плану. Не загрузились? План откроется без них. */
+  ready: ({ app }) => app.coach.state.prefs.explain && app.coach.state.cycle ? exercises.load().catch(console.warn) : null,
+
   render(context) {
-    const { app, params } = context, { coach } = app, { current } = coach;
+    const { app, params } = context, { coach } = app, { current } = coach, { prefs } = coach.state, { explain } = prefs;
     if (!current) return recommend.render(context);
     const { cycle, program, day } = current, week = program.weeks[cycle.week];
-    const place = `Неделя ${cycle.week + 1} из ${program.weeks.length}, день ${cycle.day + 1}. ${esc(week.phase)}`;
+    const where = explain && day.items.length ? place(current) : `Неделя ${cycle.week + 1} из ${program.weeks.length}, день ${cycle.day + 1}. ${esc(week.phase)}`;
     const back = coach.comeback, lifts = heaviest(day.items, coach.maxes, coach.step);
     const start = day.items.length ? button('report', '', 'Тренировка закончена', { cls: 'go' }) : button('skip', '', 'Отдых засчитан', { cls: 'go' });
-    return `${header(`<div><p>${place}</p><h1 tabindex="-1">${esc(day.items.length ? day.title : 'День отдыха')}</h1></div>${progressBar(share(current))}
-        ${day.items.length ? `<div id="onbar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : `<div class="hero">${face(app.festive)}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
+    return `${header(`<div><p>${where}</p><h1 tabindex="-1">${esc(!day.items.length ? 'День отдыха' : explain ? plainDayTitle(program, day) : day.title)}</h1></div>${progressBar(share(current))}
+        ${day.items.length ? explain ? '' : `<div id="onbar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : `<div class="hero">${face(app.festive)}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
         ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
-      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${warmupButton(program, cycle.week, cycle.day)}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса были на пределе. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${dayTable(day, coach.shownMaxes(), coach.step, coach)}</div></section>` : ''}
+      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${explain ? explainSwitch(prefs) : ''}${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса были на пределе. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach) + explainSwitch(prefs)}</div></section>` : ''}
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
         <p>${esc(program.goal)}. ${weeks(program.weeks.length)}, ${days(program.dpw)} в неделю.</p>
         <div class="row">${button('go', 'plan', 'Весь план')}${button('details', program.key, 'О программе')}
@@ -35,7 +46,7 @@ export const today = {
     ...recommend.actions,
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
     report: ({ app }) => app.push('report'),
-    details: ({ app }, key) => app.push('program', { key }),
+    details: ({ app }, key) => app.push('program', { key, plain: !!app.coach.state.prefs.explain }),
     change: async ({ app }) => {
       if (!await app.ask('Остановить цикл?', 'Подберу другую программу. Максимумы и дневник сохранятся.', 'Подобрать другую', 'Оставить эту')) return;
       app.coach.stopCycle();

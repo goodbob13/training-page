@@ -1,12 +1,14 @@
 // Вкладка «Программы»: направление, фильтры и список. Сама программа открывается отдельной страницей.
-import { LEVELS, options } from '../domain.js';
+import { options } from '../domain.js';
 import { authorsOf } from '../catalog.js';
+import { DIRECTIONS } from '../directions.js';
 import { homeActions, homeFilter } from './home.js';
-import { FOCUS, LEVEL, button, days, esc, facet, header, sportButtons, weeks } from '../ui.js';
+import { FOCUS, SPORT, ask, button, days, esc, facet, header, levelButtons, sportButtons, weeks } from '../ui.js';
 
 const SHOWN = 12;
 // Что выбрано в каждом направлении. Живёт, пока открыто приложение
 const views = {};
+const viewOf = (coach, sport) => views[sport] ??= { by: 'goal', level: coach.state.user ? coach.level : 'beginner', focus: null, days: null, all: false };
 
 export const programButton = (p, data, action = 'program') => {
   const author = p.coach && data && authorsOf(data, p)[0];
@@ -22,10 +24,10 @@ export const catalog = {
 
   render({ app, params }) {
     const { coach } = app, { sport } = params, data = coach.catalog.sport(sport);
-    const view = views[sport] ??= { by: 'goal', level: coach.state.user ? coach.level : 'beginner', focus: null, days: null, all: false };
-    return `${header(`<h1 tabindex="-1">Программы</h1>${sportButtons('sport', sport)}`)}<main><section class="band"><div class="in">
+    const view = viewOf(coach, sport);
+    return `${header(`<h1 tabindex="-1">Программы</h1>${sportButtons('sport', sport)}<p>${DIRECTIONS[sport].short}</p>`)}<main><section class="band"><div class="in">
       <div class="pair" role="group" aria-label="Как искать">${button('by', 'goal', 'По цели', { pressed: view.by === 'goal' })}${button('by', 'coach', 'По тренеру', { pressed: view.by === 'coach' })}</div>
-      ${view.by === 'coach' ? byCoach(data) : sport === 'hm' ? homeFilter(coach, view) : byGoal(data, sport, view)}</div></section></main>`;
+      ${view.by === 'coach' ? byCoach(data) : sport === 'hm' ? homeFilter(coach, view) : levelButtons(view.level) + byGoal(data, sport, view)}</div></section></main>`;
   },
 
   actions: {
@@ -50,12 +52,31 @@ function byGoal(data, sport, view) {
   const found = options(data.programs.filter(p => p.level === view.level), view);
   Object.assign(view, { focus: found.focus, days: found.days });
   const list = view.all ? found.programs : found.programs.slice(0, SHOWN), hidden = found.programs.length - list.length;
-  return `<div class="three" role="group" aria-label="Уровень">${LEVELS.map(x => { const [name, years] = LEVEL[x].split(', '); return button('level', x, `${name}<small>${years}</small>`, { pressed: x === view.level }); }).join('')}</div>
-    ${facet('Цель', 'focus', goalChoices(sport, found.focuses), found.focus, 'Любая')}
+  return `${facet('Цель', 'focus', goalChoices(sport, found.focuses), found.focus, 'Любая')}
     ${facet('Тренировок в неделю', 'days', dayChoices(found.dayCounts), found.days, 'Сколько угодно')}
     <h2>Подходит: ${found.programs.length}</h2><div class="pick">${list.map(p => programButton(p, data)).join('')}</div>
     ${hidden > 0 ? `<div>${button('all', '', `Показать ещё ${hidden}`)}</div>` : ''}`;
 }
+
+// ---------- Программы направления для нового человека ----------
+/** Сначала опыт, потом цель, дни и список. Без анкеты: о себе спросим, когда программа выбрана. */
+export const list = {
+  tab: 'catalog',
+  sports: ({ params }) => [params.sport],
+
+  render({ app, params }) {
+    const { sport } = params, { coach, draft } = app, view = viewOf(coach, sport), level = draft.level === 'new' ? 'beginner' : draft.level;
+    const top = `${app.backButton()}<h1 tabindex="-1">${SPORT[sport][0]}</h1><h3>Опыт тренировок</h3>${levelButtons(level)}`;
+    if (!level) return ask(`${top}<p>${DIRECTIONS[sport].what}</p>`);
+    Object.assign(view, { level });
+    return `${header(top)}<main><section class="band"><div class="in">${sport === 'hm' ? homeFilter(coach, view, false) : byGoal(coach.catalog.sport(sport), sport, view)}</div></section></main>`;
+  },
+
+  actions: {
+    ...catalog.actions,
+    level: (context, level) => { context.app.draft.level = level; return change(context, { level, all: false }); },
+  },
+};
 
 const byCoach = data => `<div class="pick c">${data.coaches.filter(c => c.progs.length)
   .map(c => button('author', c.id, `<b>${esc(c.name)}</b><small>${esc(c.small)}</small>`)).join('')}</div>`;

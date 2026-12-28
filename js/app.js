@@ -3,13 +3,16 @@ import { Catalog } from './catalog.js';
 import { Coach } from './coach.js';
 import { Store, telegramCloud } from './store.js';
 import { decorate } from './decor.js';
+import { TERMS } from './plain.js';
 import { telegram } from './telegram.js';
 import { button, esc, header } from './ui.js';
-import { recommend, setup, welcome } from './screens/start.js';
+import { advice, direction, help, quiz, welcome } from './screens/help.js';
+import { homeGear } from './screens/home.js';
+import { about, recommend, setup, weights } from './screens/start.js';
 import { plan, today } from './screens/today.js';
 import { report, summary } from './screens/report.js';
 import { past } from './screens/past.js';
-import { catalog } from './screens/catalog.js';
+import { catalog, list } from './screens/catalog.js';
 import { author, program } from './screens/program.js';
 import { base, exercise, person } from './screens/base.js';
 import { cardio } from './screens/cardio.js';
@@ -18,7 +21,7 @@ import { warmup } from './screens/warmup.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, warmup, maxes, progress, profile };
+const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, warmup, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
@@ -26,6 +29,8 @@ const TABS = [
   ['progress', 'Прогресс', '<path d="M4 19h16M5 15l4-5 4 3 6-8"/>'],
   ['profile', 'Профиль', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
 ];
+// Экраны знакомства. Если тем временем с другого устройства пришёл дневник, они уже не нужны
+const FIRST = ['welcome', 'help', 'quiz', 'advice', 'direction', 'list', 'about', 'homeGear', 'weights', 'setup'];
 const view = document.getElementById('view'), nav = document.getElementById('nav'), toast = document.getElementById('toast');
 
 function isWinter(now = new Date()) { // с 1 декабря по 14 января
@@ -37,6 +42,8 @@ class App {
   #stack = [];
   #draw = 0;          // номер отрисовки: устаревшие ждать не нужно
   #toastTimer = 0;
+
+  draft = {};         // что новый человек уже рассказал о себе: {level, trained, sex, age, weight}
 
   constructor() {
     this.telegram = telegram;
@@ -68,6 +75,7 @@ class App {
     if (name === 'today' && !this.coach.state.user && !before) name = 'welcome';
     this.#leave();
     before?.();
+    if (this.coach.state.user) this.draft = {}; // знакомство закончено
     this.#stack = [];
     return this.#go({ name, params });
   }
@@ -104,7 +112,7 @@ class App {
   }
 
   #replaced() {
-    if (['welcome', 'report', 'summary', 'past', 'setup'].includes(this.#route?.name)) return this.open('today');
+    if ([...FIRST, 'report', 'summary', 'past'].includes(this.#route?.name)) return this.open('today');
     return this.#route && this.render();
   }
 
@@ -136,7 +144,7 @@ class App {
     this.#drawNav();
     document.body.classList.toggle('focus', !!screen.focus);
     decorate(view, !!this.festive, this.#route.name);
-    telegram.showBack(this.#stack.length > 0 || this.#route.name === 'report' || (this.#route.name === 'welcome' && context.params.step > 0));
+    telegram.showBack(this.#stack.length > 0 || this.#route.name === 'report');
     if (top) {
       scrollTo(0, 0);
       view.querySelector('h1')?.focus({ preventScroll: true });
@@ -183,8 +191,12 @@ class App {
 
   /** Вопрос с двумя кнопками. true, если человек согласился. */
   ask(title, text, yes, no) {
+    return this.#dialog(title, `<p>${esc(text)}</p><button class="wide main" value="yes">${esc(yes)}</button><button class="wide" value="no">${esc(no)}</button>`);
+  }
+
+  #dialog(title, html) {
     const dialog = document.createElement('dialog');
-    dialog.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><p>${esc(text)}</p><button class="wide main" value="yes">${esc(yes)}</button><button class="wide" value="no">${esc(no)}</button></form>`;
+    dialog.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${html}</form>`;
     document.body.append(dialog);
     dialog.showModal();
     return new Promise(answer => dialog.addEventListener('close', () => { dialog.remove(); answer(dialog.returnValue === 'yes'); }));
@@ -194,6 +206,7 @@ class App {
   async erase() {
     if (!await this.ask('Удалить всё?', 'Сотру анкету, максимумы, цикл и дневник на этом устройстве и в облаке. Вернуть их будет нельзя.', 'Да, удалить', 'Оставить')) return;
     let erased;
+    this.draft = {};
     this.open('welcome', {}, () => { erased = this.store.erase(); });
     this.toast(await erased ? 'Все данные удалены' : 'На этом устройстве всё удалено. Облако Telegram не ответило: открой приложение ещё раз при связи, и я сотру данные и там');
   }
@@ -205,7 +218,14 @@ class App {
     if (name === 'retry') return this.render();
     if (name === 'erase') return this.erase();
     if (name === 'drop') { this.coach.stopCycle(); return this.open('today'); }
-    if (name === 'go') return ['plan', 'maxes', 'past'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'term') return this.#dialog(TERMS[value][0], `${TERMS[value][1]}<button class="wide main" value="yes">Понятно</button>`);
+    if (name === 'explain') {
+      const { prefs } = this.coach.state;
+      prefs.explain = !prefs.explain;
+      this.store.save();
+      return this.render();
+    }
+    if (name === 'go') return ['plan', 'maxes', 'past', 'help'].includes(value) ? this.push(value) : this.open(value);
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане
     if (name === 'warmup') { // «ключ программы/неделя/день», неделя и день с нуля
       const [key, week, day] = value.split('/');

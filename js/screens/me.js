@@ -1,7 +1,7 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
 import { ADULT, emptyFood } from '../food.js';
-import { LEVEL, LIFT, button, date, esc, header, maxText, more, num, plural, read } from '../ui.js';
+import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, plural, read } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { normResult, normSection } from './food.js';
 import { EXPERIENCE, sinceMonths } from './start.js';
@@ -104,6 +104,7 @@ export const profile = {
         <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`)}<main>
       <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
         <h2>Стаж</h2><div class="row half">${Object.entries(EXPERIENCE).map(([months, text]) => button('since', months, text, { pressed: +months === nearest(user.since) })).join('')}</div>
+        <h2>План тренировки</h2>${explainSwitch(prefs)}
         <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
       <section class="band soft"><div class="in">${normSection(coach)}</div></section>
