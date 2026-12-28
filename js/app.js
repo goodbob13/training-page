@@ -43,7 +43,7 @@ class App {
   #draw = 0;          // номер отрисовки: устаревшие ждать не нужно
   #toastTimer = 0;
 
-  draft = {};         // что новый человек уже рассказал о себе: {level, trained, sex, age, weight}
+  draft = {};         // что новый человек уже рассказал о себе: {level, trained, start, sex, age, weight}
 
   constructor() {
     this.telegram = telegram;

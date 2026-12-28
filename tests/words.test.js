@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pulseZones } from '../js/cardio.js';
-import { minutes } from '../js/ui.js';
+import { baseTip, minutes } from '../js/ui.js';
 import { RULES, phaseText, simple } from '../js/words.js';
 import { catalog, newCoach } from './helpers.js';
 
@@ -54,12 +54,13 @@ test('в плане, правилах и описаниях не осталос�
   assert.equal(phaseText('3×12'), '3\u00a0подхода по 12');
 });
 
-test('подробный план включён каждому, кто ответил, что тренируется меньше года', () => {
+test('подробный план и подсказка включены каждому, кто ответил, что тренируется меньше 3 месяцев', () => {
   const { coach } = newCoach(), ago = months => Date.now() - months * 30.44 * 864e5;
-  coach.saveUser({ since: ago(6) });
-  assert.equal(coach.explain, true);
-  coach.saveUser({ since: ago(42) });
-  assert.equal(coach.explain, false);
+  for (const [months, novice] of [[0, true], [2, true], [6, false], [42, false]]) {
+    coach.saveUser({ since: ago(months) });
+    assert.equal(coach.explain, novice, `${months} мес.`);
+    assert.equal(baseTip(coach) !== '', novice, `${months} мес.`);
+  }
   coach.state.prefs = { festive: true, explain: false }; // запись прежней версии: переключатель не трогали
   assert.equal(coach.explain, false);
   coach.state.user.since = ago(2);

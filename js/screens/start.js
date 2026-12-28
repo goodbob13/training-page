@@ -14,7 +14,7 @@ export const sinceMonths = months => Date.now() - months * MONTH;
 const CAREFUL = '<p><small>Травма, беременность, болезнь сердца или давление? Сначала поговори с врачом. Острая боль на тренировке значит «стоп».</small></p>';
 
 // ---------- О себе ----------
-// Ответы нового человека копятся в app.draft: {level, sex, age, weight}. В дневник они уходят, когда известно всё.
+// Ответы нового человека копятся в app.draft: {level, start, sex, age, weight}. В дневник они уходят, когда известно всё.
 export const aboutFields = draft => `${sexButtons(draft.sex)}<div class="fields">
   <label>Возраст, лет<input data-about="age" inputmode="numeric" autocomplete="off" value="${esc(draft.age ?? '')}"></label>
   <label>Вес, кг<input data-about="weight" inputmode="decimal" autocomplete="off" value="${esc(draft.weight ?? '')}"></label></div>`;
@@ -32,8 +32,13 @@ export function missing({ sex, age, weight }) {
   return fits(mass, LIMITS.weight) ? '' : `Нужен вес от ${LIMITS.weight[0]} до ${LIMITS.weight[1]} кг`;
 }
 
+/** Начинающий это до года. Подробно объясняем только первые 3 месяца, поэтому уточняем. */
+const asksStart = (draft, sport) => !sport && draft.level === 'beginner';
+/** Стаж по уровню, а для начинающего по уточнению. */
+const monthsOf = ({ level, start }) => MONTHS[level === 'beginner' ? start ?? level : level];
+
 /** Записывает анкету. Стаж в месяцах по ответу об опыте или точнее. false, если чего-то не хватает. */
-export function saveAbout(app, months = MONTHS[app.draft.level]) {
+export function saveAbout(app, months = monthsOf(app.draft)) {
   const { coach, draft } = app, problem = missing(draft);
   if (problem) { app.toast(problem); return false; }
   coach.saveUser({ sex: draft.sex, birth: new Date().getFullYear() - read(draft.age), since: sinceMonths(months), weight: read(draft.weight) });
@@ -52,6 +57,7 @@ export const about = {
     return ask(`${app.backButton()}<h1 tabindex="-1">Пара слов о тебе</h1><p>Нужно, чтобы подобрать нагрузку по силам.</p>
       <div class="answers">${sport ? `<h3>Опыт тренировок</h3><div class="pair" role="group" aria-label="Опыт тренировок">${button('experience', 'new', 'Начинаю с нуля', { pressed: draft.level === 'new' })}${
     button('experience', 'old', 'Уже тренируюсь', { pressed: !!draft.trained })}</div>` : ''}
+      ${asksStart(draft, sport) ? `<h3>Сколько тренируешься</h3><div class="pair" role="group" aria-label="Сколько тренируешься">${['new', 'beginner'].map(x => button('start', x, EXPERIENCE[MONTHS[x]], { pressed: draft.start === x })).join('')}</div>` : ''}
       <h3>Пол, возраст и вес</h3>${aboutFields(draft)}${button('ready', '', sport && !draft.trained ? 'Показать программу' : 'Дальше', { cls: 'go' })}</div>${CAREFUL}`);
   },
 
@@ -61,8 +67,10 @@ export const about = {
       Object.assign(app.draft, answer === 'new' ? { level: 'new', trained: false } : { level: null, trained: true });
       return app.render();
     },
+    start: ({ app }, answer) => { app.draft.start = answer; return app.render(); },
     ready: async ({ app, params }) => {
-      const { coach, draft } = app, { sport, key } = params, problem = sport && draft.level !== 'new' && !draft.trained ? 'Отметь, есть ли опыт тренировок' : missing(draft);
+      const { coach, draft } = app, { sport, key } = params;
+      const problem = sport && draft.level !== 'new' && !draft.trained ? 'Отметь, есть ли опыт тренировок' : asksStart(draft, sport) && !draft.start ? 'Отметь, сколько тренируешься' : missing(draft);
       if (problem) return app.toast(problem);
       if (sport && draft.trained) return app.push('list', { sport }); // сколько именно тренируется, спросит список
       if (!saveAbout(app)) return;
@@ -85,7 +93,7 @@ export async function choose(app, key) {
   const program = coach.catalog.get(key);
   if (!coach.state.user || draft.level) { // человек ещё знакомится: он мог вернуться и ответить иначе
     draft.level ??= program.level;
-    if (missing(draft)) return app.push(needsWords(draft.level) ? 'about' : 'setup', { key });
+    if (missing(draft) || (draft.level === 'beginner' && !draft.start)) return app.push(needsWords(draft.level) ? 'about' : 'setup', { key });
     saveAbout(app);
   }
   if (!coach.explain || coach.knowsMaxes(program)) return app.push('setup', { key });
