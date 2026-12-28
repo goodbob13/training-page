@@ -102,8 +102,8 @@ export const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src=
 export const portrait = sport => `<span class="portrait ${sport}">${picture(PORTRAIT[sport])}</span>`;
 export const sportButtons = (action, active) => `<div class="sports" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${picture(PORTRAIT[key])}<b>${name}</b><small>${count}</small>`, { pressed: key === active, cls: `tile ${key}` })).join('')}</div>`;
-/** Программа в списке: название, цель и сколько раз в неделю. */
-export const programCard = (action, p, author) => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small></span>`
+/** Программа в списке: название, цель и сколько раз в неделю. more: строки внизу карточки. */
+export const programCard = (action, p, author, more = '') => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small>${more}</span>`
   + `<span class="dd"><strong>${p.dpw}</strong>${days(p.dpw).split('\u00a0')[1]}<br>в неделю</span>`, { cls: 'prog' });
 export const sportAbout = sport => `<p class="mut">${DIRECTIONS[sport].short}</p>`; // кратко о направлении под кнопками
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;

@@ -235,7 +235,7 @@ export function nextAccessoryWeight(weight, reps, item, step) {
 
 // ---------- Подбор ----------
 // С чего начинать, если остальное равно: самые простые и проверенные схемы
-const FIRST_CHOICE = new Set([
+export const FIRST_CHOICE = new Set([
   'pl_general_beg_wave', 'pl_squat_beg_wave', 'pl_bench_beg_wave', 'pl_deadlift_beg_wave',
   'pl_general_int_classic', 'pl_squat_int_classic', 'pl_bench_int_classic', 'pl_deadlift_int_classic',
   'pl_general_adv_top', 'pl_squat_adv_top', 'pl_bench_adv_top', 'pl_deadlift_adv_top',

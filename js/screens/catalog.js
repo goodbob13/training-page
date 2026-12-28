@@ -1,7 +1,8 @@
-// Вкладка «Программы»: направление, фильтры и список. Сама программа открывается отдельной страницей.
+// Вкладка «Программы»: поиск (find.js), направление, фильтры и список. Сама программа открывается отдельной страницей.
 import { options } from '../domain.js';
 import { authorsOf } from '../catalog.js';
 import { DIRECTIONS } from '../directions.js';
+import { closeFind, findActions, findBox, findOn, findResults, finding, prepareFind } from './find.js';
 import { homeActions, homeFilter } from './home.js';
 import { FOCUS, SPORT, ask, button, days, esc, facet, header, levelButtons, portrait, programCard, sportButtons } from '../ui.js';
 
@@ -19,25 +20,35 @@ export const dayChoices = counts => counts.map(n => [n, days(n)]);
 
 export const catalog = {
   tab: 'catalog',
-  open: ({ app, params }) => { params.sport ??= app.coach.state.wishes.sport; },
+  open: ({ app, params }) => {
+    if (!params.sport) closeFind(); // пришли по кнопке меню, а не «Назад» из программы
+    params.sport ??= app.coach.state.wishes.sport;
+    prepareFind(app);
+  },
   sports: ({ params }) => [params.sport],
 
   render({ app, params }) {
     const { coach } = app, { sport } = params, data = coach.catalog.sport(sport);
     const view = viewOf(coach, sport);
-    return `${header(`<h1 tabindex="-1">Программы</h1>${sportButtons('sport', sport)}<p>${DIRECTIONS[sport].short}</p>`)}<main><section class="band"><div class="in">
+    // Пока ищут, направления и фильтры спрятаны, а не убраны: строка поиска остаётся на месте вместе с клавиатурой
+    const browse = finding() ? 'data-browse hidden' : 'data-browse';
+    return `${header(`<h1 tabindex="-1">Программы</h1>${findBox()}<div class="browse" ${browse}>${sportButtons('sport', sport)}<p>${DIRECTIONS[sport].short}</p></div>`)}<main><section class="band"><div class="in" id="hits">${findResults({ app, params })}</div><div class="in" ${browse}>
       <div class="pair" role="group" aria-label="Как искать">${button('by', 'goal', 'По цели', { pressed: view.by === 'goal' })}${button('by', 'coach', 'По тренеру', { pressed: view.by === 'coach' })}</div>
       ${view.by === 'coach' ? byCoach(data) : sport === 'hm' ? homeFilter(coach, view) : levelButtons(view.level) + byGoal(data, sport, view)}</div></section></main>`;
   },
 
+  on: findOn,
+
   actions: {
     ...homeActions,
+    ...findActions,
     sport: ({ app, params }, sport) => { params.sport = sport; return app.render(); },
     by: (context, by) => change(context, { by }),
     level: (context, level) => change(context, { level, all: false }),
     focus: (context, focus) => change(context, { focus: focus || null, all: false }),
     days: (context, n) => change(context, { days: +n || null, all: false }),
     all: context => change(context, { all: true }),
+    person: ({ app }, id) => app.push('person', { id }),
     program: ({ app }, key) => app.push('program', { key }),
     author: ({ app, params }, id) => app.push('author', { sport: params.sport, id }),
   },
