@@ -16,8 +16,8 @@ function cloud() {
     keys: () => work(() => [...data.keys()]),
   });
 }
-async function device(cloud, local = memory(), owner = '1') {
-  const store = new Store({ local, cloud, owner });
+async function device(cloud, local = memory(), owner = '1', options = { grace: 0, pause: 1 }) {
+  const store = new Store({ local, cloud, owner, ...options });
   await store.open();
   return store;
 }
@@ -168,4 +168,92 @@ test('части не длиннее 4000 байт и склеиваются б�
   const text = `${'я'.repeat(9000)}\n${'строка\n'.repeat(2000)}хвост`, parts = split(text);
   assert.equal(parts.join(''), text);
   assert.ok(parts.every(p => Buffer.byteLength(p) <= 4000));
+});
+
+/** Облако со случайными задержками. seed делает каждый прогон повторимым. */
+function slowCloud(seed) {
+  const sky = cloud(), random = () => (seed = seed * 48271 % 2147483647) / 2147483647, nap = () => wait(random() * 4), slow = {};
+  for (const name of ['get', 'set', 'remove', 'keys']) slow[name] = async (...args) => { await nap(); const result = await sky[name](...args); await nap(); return result; };
+  return Object.assign(slow, { data: sky.data, random, nap });
+}
+
+test('одновременная запись с нескольких устройств ничего не теряет', async () => {
+  await Promise.all(Array.from({ length: 60 }, async (_, run) => {
+    const sky = slowCloud(run * 7919 + 1), options = { grace: 20, pause: 5 }, devices = [], ids = [];
+    for (let i = 0; i < (run % 3 ? 2 : 3); i++) devices.push(await device(sky, memory(), '1', options));
+    let id = Date.now();
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(devices.map(async x => {
+        await sky.nap();
+        if (sky.random() < 0.75) { ids.push(++id); x.state.log.push(workout(id)); } else x.state.lastProgram = `p${++id}`;
+        x.save();
+        await x.flush();
+      }));
+    }
+    for (let i = 0; i < 3; i++) for (const x of devices) await x.pull();
+    for (const x of [...devices, await device(sky, memory(), '1', options)]) {
+      assert.deepEqual(x.state.log.map(w => w.id), [...ids].sort((a, b) => a - b), `прогон ${run}`);
+      assert.equal(x.status, 'saved');
+    }
+  }));
+});
+
+test('отменённая тренировка не возвращается с другого устройства', async () => {
+  const sky = cloud(), a = await device(sky);
+  a.state.log.push(workout(1), workout(2));
+  a.save();
+  await a.flush();
+  const b = await device(sky);
+  for (let i = 0; i < 30; i++) { // дальше, чем помнит список версий
+    a.state.log = a.state.log.filter(x => x.id !== 2);
+    a.state.lastProgram = `p${i}`;
+    a.save();
+    await a.flush();
+    if (i % 29 === 0) { await b.pull(); assert.deepEqual(b.state.log.map(x => x.id), [1]); }
+  }
+  assert.ok([...sky.data.values()].every(x => x.length <= 4096));
+});
+
+test('пропавшую часть облака возвращает устройство, у которого она есть', async () => {
+  const sky = cloud(), a = await device(sky), log = [1, 2, 3].map(workout);
+  a.state.user = { sex: 'male' };
+  a.state.log.push(...log);
+  a.save();
+  await a.flush();
+  const b = await device(sky);
+  b.state.lastProgram = 'p';
+  b.save();
+  await b.flush();
+  for (const key of [...sky.data.keys()].filter(k => k !== 'meta')) { // по очереди теряем каждую часть
+    const text = sky.data.get(key);
+    sky.data.delete(key);
+    await a.pull(); // чужая версия повреждена, но своё у нас есть
+    await b.pull();
+    const fresh = await device(sky);
+    assert.equal(fresh.status, 'saved', text.slice(0, 40));
+    assert.deepEqual([fresh.state.log, fresh.state.user], [log, { sex: 'male' }]);
+  }
+});
+
+test('облако, записанное прежней версией приложения, читается без лишних слияний', async () => {
+  const sky = cloud(), a = await device(sky);
+  a.state.log.push(workout(1), workout(2));
+  a.save();
+  await a.flush();
+  const b = await device(sky);
+  a.state.log.pop(); // отмена
+  a.save();
+  await a.flush();
+  const { past, since, ...old } = JSON.parse(sky.data.get('meta'));
+  sky.data.set('meta', JSON.stringify(old));
+  await b.pull();
+  assert.deepEqual(b.state.log.map(x => x.id), [1]);
+});
+
+test('ненужные части живут недолго и не копятся', async () => {
+  const sky = cloud(), a = await device(sky, memory(), '1', { grace: 1e9 });
+  for (let i = 0; i < 260; i++) { a.state.lastProgram = `p${i}`; a.save(); await a.flush(); }
+  assert.ok(sky.data.size < 230, `записей: ${sky.data.size}`);
+  assert.equal(await a.erase(), true);
+  assert.ok(sky.data.size <= 3, 'после удаления чисто сразу');
 });
