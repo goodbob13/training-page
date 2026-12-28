@@ -1,6 +1,7 @@
 // Тренер: соединяет правила (domain.js) с дневником (store.js). Об экране ничего не знает.
 import * as d from './domain.js';
 import { sportOf, strengthLifts } from './catalog.js';
+import { Diet } from './diet.js';
 import { homeKey } from './home.js';
 import { recover } from './recover.js';
 
@@ -33,6 +34,7 @@ export class Coach {
     this.store = store;
     this.catalog = catalog;
     this.#clock = clock;
+    this.diet = new Diet(this);
   }
 
   now() { return this.#event?.at ?? this.#clock(); }
@@ -46,6 +48,7 @@ export class Coach {
   saveUser(fields) {
     this.state.user = { step: 2.5, ...this.state.user, ...fields };
     if ('since' in fields) this.state.prefs.detailed = this.novice;
+    if (fields.weight) return this.diet.weigh(fields.weight);
     this.store.save();
   }
 

@@ -11,6 +11,8 @@ import { SPORT, button, esc, header, linkify, plural, programCard } from '../ui.
 const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'], food: ['Питание', 'рацион и диеты'] };
 const HINT = { exercises: 'Например, жим лёжа', people: 'Например, Сарычев', cardio: 'Например, ходьба', food: 'Например, сушка' };
 const SHOWN = 24;
+/** Питание здесь только тогда, когда его вкладка выключена. */
+const kindsOf = ({ app }) => Object.entries(KINDS).filter(([key]) => key !== 'food' || !app.coach.diet.shown);
 // Что искали в последний раз. Живёт, пока открыто приложение
 const view = { kind: 'exercises', query: '', group: null, sport: null, all: false };
 
@@ -27,13 +29,14 @@ export const base = {
   open({ app, params }) {
     view.sport ??= app.coach.state.wishes.sport;
     if (params.kind) Object.assign(view, { kind: params.kind, query: '', group: null, all: false }); // пришли по ссылке на раздел
+    if (view.kind === 'food' && app.coach.diet.shown) view.kind = 'exercises';
     delete params.kind; // а после возврата с карточки раздел тот, что был
   },
 
   render(context) {
     const [title, html] = results(context);
     return `${header(`${context.app.backButton()}<h1 tabindex="-1">База</h1>
-        <div class="three sports" role="group" aria-label="Что искать">${Object.entries(KINDS).map(([key, [name, note]]) =>
+        <div class="three sports" role="group" aria-label="Что искать">${kindsOf(context).map(([key, [name, note]]) =>
     button('kind', key, `<b>${name}</b><small>${note}</small>`, { pressed: key === view.kind })).join('')}</div>
         <div class="find"><input id="query" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск"
           placeholder="${HINT[view.kind]}" value="${esc(view.query)}">${button('clear', '', 'Стереть', { cls: view.query ? '' : 'gone' })}</div>`)}
@@ -74,7 +77,7 @@ function refresh(context) {
 function results(context) {
   if (view.query.trim()) return found();
   if (view.kind === 'cardio') return ['Кардио', cardioList(context.app.coach)];
-  if (view.kind === 'food') return ['Питание', foodList(context.app.coach)];
+  if (view.kind === 'food') return ['Питание', foodList()];
   return view.kind === 'people' ? everyone(context) : view.group ? group() : groups();
 }
 

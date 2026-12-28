@@ -6,7 +6,7 @@ const THEMES = {
   zal: { heroes: ['medved', 'byk', 'bodibilder', 'krossfit', 'paver'], things: ['zal-ganteli', 'zal-sheyker', 'zal-bliny', 'zal-sumka', 'zal-girya'] },
 };
 // Экраны, у которых есть свой герой
-const OWN = { food: 'povar', foodTopic: 'povar', cardio: 'skakalka', warmup: 'skakalka' };
+const OWN = { food: 'povar', foodTopic: 'povar', menu: 'povar', cardio: 'skakalka', warmup: 'skakalka' };
 const MAX_FIGURES = 4;
 const FLAKES = 16;
 // Чем украшать раздел «Питание», если экран не назвал свои продукты

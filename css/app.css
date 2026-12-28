@@ -228,7 +228,7 @@ header.ask { background: linear-gradient(var(--top), var(--bg) 420px); }
   *, .bar.put g, #sky i { animation: none !important; transition: none !important; }
 }
 @media (max-width: 360px) {
-  #nav button { font-size: 13px; letter-spacing: 0; }
+  #nav button { font-size: 12.5px; letter-spacing: -.01em; }
 }
 @media (max-width: 600px) {
   .three { gap: 6px; }
@@ -368,6 +368,50 @@ main .lifts > .figure { padding: 14px 16px; border-radius: 14px; background: var
   main > .band:not(.soft) .plan tr { background: var(--card); border: 0; border-radius: 14px; padding: 12px; margin-bottom: 8px; }
   .plan td.s { font-weight: 600; }
 }
+
+/* ---------- Вес, график к цели и еда на день ---------- */
+input[type=date] { font-size: 16px; min-width: 0; }
+.weigh { display: grid; grid-template-columns: minmax(0, 200px) auto; gap: 12px; align-items: end; justify-content: start; }
+.weigh button { min-height: 48px; padding-inline: 20px; }
+main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(--card); max-width: 760px; }
+.chart .raw { fill: var(--mut); opacity: .75; }
+.chart .plan { stroke: var(--mut); stroke-dasharray: 4 4; }
+.chart .goal { stroke: var(--good); stroke-width: 1; opacity: .7; }
+.chart.bars { max-width: 640px; }
+.chart.bars path { fill: var(--blue); }
+.chart.bars text:not([y="88"]) { fill: var(--ink); }
+.signs { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--mut); }
+.signs span { display: flex; align-items: center; gap: 6px; }
+.signs i { width: 16px; height: 0; border-top: 2px solid var(--link); }
+.signs .raw { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--mut); }
+.signs .plan { border-top: 2px dashed var(--mut); }
+.weighed li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; max-width: 480px; }
+.days-table td, .days-table th { padding: 6px 12px 6px 0; }
+.meals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.meal { display: grid; grid-template-columns: 92px 1fr; grid-template-rows: auto auto 1fr auto; gap: 10px 14px; align-items: center; padding: 12px; border-radius: 14px; background: var(--card); }
+.meal .thumb { width: 92px; height: 78px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
+.meal .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.meal .thumb img[width="160"] { object-fit: contain; padding: 6px; }
+.meal h3 { font-size: 22px; }
+.meal ul, .meal > p, .meal .row { grid-column: 1 / -1; align-self: start; }
+.meal ul { list-style: none; padding: 0; max-width: none; }
+.meal li { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.meal li b { font-weight: 600; white-space: nowrap; }
+.meal > p { font-size: 14px; }
+
+.diets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.diet { display: grid; grid-template-columns: 84px 1fr; grid-template-rows: auto 1fr auto; gap: 10px 14px; align-items: center; padding: 12px; border-radius: 14px; background: var(--card); border: 2px solid transparent; }
+.diet.on { border-color: var(--link); }
+.diet h3 { font-size: 22px; }
+.diet > p, .diet .row { grid-column: 1 / -1; align-self: start; }
+.diet .thumb { width: 84px; height: 64px; }
+.brief .thumb { width: 60px; height: 50px; }
+.diet .thumb, .brief .thumb { border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
+.diet .thumb img, .brief .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.diet .thumb img[width="160"], .brief .thumb img[width="160"] { object-fit: contain; }
+.brief { list-style: none; padding: 0; max-width: 640px; }
+.brief li { display: grid; grid-template-columns: 60px 1fr auto; gap: 12px; align-items: center; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.brief b, .brief .mut { display: block; line-height: 1.3; }
 
 /* ---------- Поиск программ ---------- */
 #find { font-size: 17px; }

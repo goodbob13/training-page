@@ -4,6 +4,7 @@ import { body, workOf } from '../body.js';
 import { plainDayTitle } from '../directions.js';
 import { thumb } from '../shapes.js';
 import { barPanel, button, dayTable, days, esc, explainSwitch, face, header, heaviest, picture, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
+import { todayFood } from './diet.js';
 import { outcome } from './past.js';
 import { phaseText } from '../words.js';
 import { plainDay } from './plain.js';
@@ -57,7 +58,7 @@ export const today = {
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
         <p>${esc(program.goal)}. ${weeks(program.weeks.length)}, ${days(program.dpw)} в неделю.</p>
         <div class="row">${button('go', 'plan', 'Весь план')}${button('details', program.key, 'О программе')}
-        ${button('go', 'maxes', 'Мои максимумы')}${!day.items.length ? '' : button('skip', '', 'Пропустить день')}${button('change', '', 'Сменить программу')}</div></div></section></main>`;
+        ${button('go', 'maxes', 'Мои максимумы')}${!day.items.length ? '' : button('skip', '', 'Пропустить день')}${button('change', '', 'Сменить программу')}</div></div></section>${todayFood(coach)}</main>`;
   },
 
   actions: {

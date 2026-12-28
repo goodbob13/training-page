@@ -116,7 +116,7 @@ export const header = html => `<header class="band"><div class="in">${html}</div
 export const ask = html => header(html).replace('class="band"', 'class="band ask"');
 
 /** Подсказка тем, кто ответил, что только начинает: где прочитать про технику и питание. Её можно скрыть. */
-export const baseTip = ({ novice, state }) => !novice || state.prefs.tip === false ? '' : `<div class="note tip"><h3>Загляни в «Базу»</h3><p>Там ты найдёшь полезную информацию: как правильно делать упражнения и как питаться, чтобы видеть результат.</p>
+export const baseTip = ({ novice, state, diet }) => !novice || state.prefs.tip === false ? '' : `<div class="note tip"><h3>Загляни в «Базу»${diet.shown ? ' и «Питание»' : ''}</h3><p>Там ты найдёшь полезную информацию: как правильно делать упражнения и как питаться, чтобы видеть результат.</p>
     <div class="row">${button('base', 'exercises', 'Техника упражнений')}${button('base', 'food', 'Питание')}</div><div>${button('hideTip', '', 'Скрыть подсказку', { cls: 'plain' })}</div></div>`;
 export const tipBand = coach => { const tip = baseTip(coach); return tip && `<section class="band"><div class="in">${tip}</div></section>`; };
 

@@ -17,15 +17,18 @@ import { author, program } from './screens/program.js';
 import { base, exercise, person } from './screens/base.js';
 import { cardio } from './screens/cardio.js';
 import { food, foodTopic } from './screens/food.js';
+import { menu } from './screens/diet.js';
+import { diets, eat, norm } from './screens/eat.js';
 import { warmup } from './screens/warmup.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, warmup, maxes, progress, profile };
+const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, eat, norm, diets, menu, warmup, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
   ['base', 'База', '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/>'],
+  ['eat', 'Питание', '<path d="M7 3v7M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21v-8M17 13c-2 0-3-2-3-5s1-5 3-5v10"/>'],
   ['progress', 'Прогресс', '<path d="M4 19h16M5 15l4-5 4 3 6-8"/>'],
   ['profile', 'Профиль', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
 ];
@@ -55,6 +58,8 @@ class App {
   get festive() { return this.winter && this.coach.state.prefs.festive; }
   get nativeBack() { return telegram.hasBack; }
   get #screen() { return SCREENS[this.#route.name]; }
+  /** Вкладка, к которой относится экран. Питание выключено: справочник живёт в «Базе». */
+  get #tab() { const { tab } = this.#screen; return tab === 'eat' && !this.coach.diet.shown ? 'base' : tab; }
   get #context() { return { app: this, params: this.#route.params }; }
 
   async start() {
@@ -175,7 +180,7 @@ class App {
 
   #drawNav() {
     nav.hidden = !!this.#screen.focus;
-    nav.innerHTML = `<div>${TABS.map(([name, text, icon]) => `<button type="button" data-do="go" data-v="${name}"${this.#screen.tab === name ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${text}</button>`).join('')}</div>`;
+    nav.innerHTML = `<div>${TABS.filter(([name]) => name !== 'eat' || this.coach.diet.shown).map(([name, text, icon]) => `<button type="button" data-do="go" data-v="${name}"${this.#tab === name ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${text}</button>`).join('')}</div>`;
   }
 
   backButton() { return this.#stack.length && !this.nativeBack ? `<div class="top">${button('back', '', 'Назад', { cls: 'back' })}</div>` : ''; }
@@ -230,7 +235,8 @@ class App {
       this.store.save();
       return this.render();
     }
-    if (name === 'go') return ['plan', 'maxes', 'past', 'help'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'go') return ['plan', 'maxes', 'past', 'help', 'menu', 'norm', 'diets'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'base' && value === 'food' && this.coach.diet.shown) return this.push('eat');
     if (name === 'base') return this.push('base', { kind: value }); // сразу нужный раздел «Базы»
     if (name === 'hideTip') {
       this.coach.state.prefs.tip = false;
