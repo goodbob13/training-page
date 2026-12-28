@@ -17,8 +17,7 @@ const pick = (context, sport) => sport === 'hm' ? agree(context, sport) : contex
 export const welcome = {
   focus: true,
   render: () => ask(`<h1 tabindex="-1">Чем займёмся?</h1><div class="answers">${button('help', '', 'Не знаю, что выбрать<small>Подскажу по твоей цели</small>', { cls: 'help' })}
-    ${button('go', 'catalog', 'Сразу к программам<small>Все программы, по цели или по тренеру</small>', { cls: 'all' })}
-    <p>Или выбери направление:</p>${choices('sport', each((key, x) => [key, SPORT[key][0], x.short]))}</div>`),
+    <p>Знаешь, чего хочешь? Выбирай сразу:</p>${choices('sport', each((key, x) => [key, SPORT[key][0], x.short]))}</div>`),
   actions: {
     help: ({ app }) => app.push('help'),
     sport: ({ app }, sport) => app.push('list', { sport }),
