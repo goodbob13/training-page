@@ -162,7 +162,7 @@ export const diets = {
       <section class="band"><div class="in"><div class="diets"><article class="diet${current ? '' : ' on'}"><span class="thumb">${picture('s-tarelki')}</span><div><h3>Обычная еда</h3></div><p>Без запретов и правил. Подойдёт почти всем.</p><div class="row">${button('pick', '', current ? 'Выбрать' : 'Выбрана', { pressed: !current })}</div></article></div></div></section>
       ${GROUPS.map(([name, keys], i) => `<section class="band${i % 2 ? '' : ' soft'}"><div class="in"><h2>${name}</h2><div class="diets">${keys.map(key => card(key, DIETS[key], current)).join('')}</div></div></section>`).join('')}
       <section class="band"><div class="in"><h2>Чего не предложу</h2><ul class="list">${REFUSED.map(([id, name, why]) => `<li>${button('food', id, name, { cls: 'plain' })}: ${why}.</li>`).join('')}</ul>
-        <p class="note">Болеешь, пьёшь лекарства, ждёшь ребёнка или было расстройство питания? ${button('food', 'komu-nelzya', 'Сначала прочитай, кому диеты не подходят', { cls: 'plain' })}.</p></div></section></main>`;
+        <p class="note">Болеешь, пьёшь лекарства, ждёшь ребёнка или было расстройство питания? ${button('food', 'komu-nelzya', 'Сначала прочитай, кому диеты не подходят', { cls: 'plain' })}</p></div></section></main>`;
   },
 
   actions: { pick: ({ app }, key) => chooseDiet(app, key), food: ({ app }, id) => app.push('food', { id }) },
