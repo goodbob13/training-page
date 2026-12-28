@@ -80,7 +80,7 @@
 .zones dt { padding-left: 10px; border-left: 4px solid; font-weight: 600; }
 .zones dt.low { border-color: var(--low); }
 .zones dt.mid { border-color: var(--mid); }
-.zones dt.top { display: block; min-height: 0; font-size: inherit; border-color: var(--hard); }
+.zones dt.top { display: block; min-height: 0; font-size: 14px; border-color: var(--hard); }
 .zones dt small { display: block; font-weight: 400; color: var(--mut); }
 .zones dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tip .row button { flex: 1 1 auto; }
