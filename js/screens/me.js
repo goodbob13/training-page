@@ -4,7 +4,7 @@ import { ADULT, emptyFood } from '../food.js';
 import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { normResult, normSection } from './food.js';
-import { EXPERIENCE, sinceMonths } from './start.js';
+import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
 
 const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
@@ -93,38 +93,64 @@ function setFood(app, food) {
   app.render();
 }
 
+const experience = months => `<div class="row half">${Object.entries(EXPERIENCE).map(([key, text]) => button('since', key, text, { pressed: +key === months })).join('')}</div>`;
+const HOW = more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
+        <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
+        <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
+        <li><b>Подсобка.</b> Запиши вес после тренировки, и в следующий раз я подскажу его. Дошёл до верхней границы повторов, и я предложу вес больше.</li>
+        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
+        <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`);
+const festiveButton = ({ winter, coach }) => winter ? button('festive', '', coach.state.prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : '';
+
+/** Профиль до знакомства: анкету можно заполнить и здесь, не выбирая программу. */
+const emptyProfile = app => `${header(`<h1 tabindex="-1">Профиль</h1><p>Расскажи о себе, и я подберу нагрузку по силам и посчитаю пульс и калории.</p>`)}<main>
+      <section class="band"><div class="in"><h2>Пол, возраст и вес</h2>${aboutFields(app.draft)}
+        <h2>Сколько тренируешься</h2>${experience(app.draft.months)}
+        ${button('save', '', 'Сохранить', { cls: 'go' })}</div></section>
+      <section class="band soft"><div class="in"><h2>О приложении</h2><div>${HOW}</div><p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram.</p><div class="row">${festiveButton(app)}</div></div></section></main>`;
+
 export const profile = {
   tab: 'profile',
   sports: () => [],
 
   render({ app }) {
     const { coach } = app, { user, prefs } = coach.state, { athlete } = coach;
-    if (!user) return app.redirect('welcome');
+    if (!user) return emptyProfile(app);
     return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Его задаёт стаж, а введённые максимумы могут опустить на ступень.</p>
         <div class="fields"><label>Возраст, лет<input data-field="age" inputmode="numeric" autocomplete="off" value="${athlete.age}"></label>
         <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`)}<main>
       <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
-        <h2>Стаж</h2><div class="row half">${Object.entries(EXPERIENCE).map(([months, text]) => button('since', months, text, { pressed: +months === nearest(user.since) })).join('')}</div>
+        <h2>Стаж</h2>${experience(nearest(user.since))}
         <h2>План тренировки</h2>${explainSwitch(prefs)}
         <h2>Шаг веса на штанге</h2><p>Самые лёгкие блины 1,25 кг дают шаг 2,5 кг. Есть микроблины? Возьми шаг меньше.</p>
         <div class="row">${STEPS.map(s => button('step', s, `${num(s)} кг`, { pressed: s === user.step })).join('')}</div></div></section>
       <section class="band soft"><div class="in">${normSection(coach)}</div></section>
-      <section class="band"><div class="in"><div>${more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
-        <li><b>Конец недели.</b> Всё сделано: максимум немного растёт. Не хватило повторов: неделя без прибавки. Две такие недели подряд: минус 5%. Так устроен саморасчитывающийся цикл (СРЦ).</li>
-        <li><b>Запас</b> это сколько повторов осталось бы до отказа. Запас 2 это RPE 8.</li>
-        <li><b>Подсобка.</b> Запиши вес после тренировки, и в следующий раз я подскажу его. Дошёл до верхней границы повторов, и я предложу вес больше.</li>
-        <li><b>Кроссфит.</b> Темп считается от 2 км гребли и 5 км бега.</li>
-        <li><b>Перерыв.</b> После 8 дней без тренировок я посоветую, с какой недели продолжить.</li></ul>`)}</div></div></section>
+      <section class="band"><div class="in"><div>${HOW}</div></div></section>
       <section class="band soft"><div class="in"><h2>Твои данные</h2><p id="status">${STATUS[app.store.status]}</p>
         <p>Анкета и дневник лежат только у тебя: на устройстве и в твоём облаке Telegram. Своего сервера, аналитики и рекламы у приложения нет.</p>
-        <div class="row">${app.winter ? button('festive', '', prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : ''}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;
+        <div class="row">${festiveButton(app)}${button('erase', '', 'Удалить мои данные', { cls: 'danger' })}</div></div></section></main>`;
   },
 
   status(status) { const line = document.getElementById('status'); if (line) line.textContent = STATUS[status]; },
 
   actions: {
-    sex: ({ app }, sex) => { app.coach.saveUser({ sex }); app.render(); },
-    since: ({ app }, months) => { app.coach.saveUser({ since: sinceMonths(+months) }); app.render(); },
+    sex: (context, sex) => {
+      const { app } = context;
+      if (!app.coach.state.user) return aboutEvents.sex(context, sex);
+      app.coach.saveUser({ sex });
+      return app.render();
+    },
+    since: ({ app }, months) => {
+      if (app.coach.state.user) app.coach.saveUser({ since: sinceMonths(+months) }); else app.draft.months = +months;
+      app.render();
+    },
+    save: ({ app }) => {
+      const { draft } = app;
+      if (!missing(draft) && draft.months === undefined) return app.toast('Отметь, сколько тренируешься');
+      if (!saveAbout(app, draft.months)) return;
+      app.open('profile');
+      app.toast('Сохранено');
+    },
     step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
     foodOn: ({ app }) => setFood(app, emptyFood()),
     foodOff: ({ app }) => setFood(app, null),
@@ -135,6 +161,7 @@ export const profile = {
   },
 
   on: {
+    input: aboutEvents.input,
     blur({ app }, field) {
       const name = field.dataset.field;
       if (!name) return;

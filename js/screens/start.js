@@ -15,29 +15,29 @@ const CAREFUL = '<p><small>Травма, беременность, болезн�
 
 // ---------- О себе ----------
 // Ответы нового человека копятся в app.draft: {level, sex, age, weight}. В дневник они уходят, когда известно всё.
-const aboutFields = draft => `${sexButtons(draft.sex)}<div class="fields">
+export const aboutFields = draft => `${sexButtons(draft.sex)}<div class="fields">
   <label>Возраст, лет<input data-about="age" inputmode="numeric" autocomplete="off" value="${esc(draft.age ?? '')}"></label>
   <label>Вес, кг<input data-about="weight" inputmode="decimal" autocomplete="off" value="${esc(draft.weight ?? '')}"></label></div>`;
 
-const aboutEvents = {
+export const aboutEvents = {
   sex: ({ app }, sex) => { app.draft.sex = sex; return app.render(); },
   input({ app }, field) { if (field.dataset.about) app.draft[field.dataset.about] = field.value; },
 };
 
 /** Чего не хватает в ответах о себе. Пустая строка, если всё на месте. */
-function missing({ sex, age, weight }) {
+export function missing({ sex, age, weight }) {
   const [years, mass] = [read(age ?? ''), read(weight ?? '')], fits = (value, [low, high]) => value >= low && value <= high;
   if (!sex) return 'Выбери пол: от него зависит нагрузка';
   if (!fits(years, LIMITS.age) || years % 1) return `Нужен возраст от ${LIMITS.age[0]} до ${LIMITS.age[1]}`;
   return fits(mass, LIMITS.weight) ? '' : `Нужен вес от ${LIMITS.weight[0]} до ${LIMITS.weight[1]} кг`;
 }
 
-/** Записывает анкету. false, если чего-то не хватает. */
-function saveAbout(app) {
+/** Записывает анкету. Стаж в месяцах по ответу об опыте или точнее. false, если чего-то не хватает. */
+export function saveAbout(app, months = MONTHS[app.draft.level]) {
   const { coach, draft } = app, problem = missing(draft);
   if (problem) { app.toast(problem); return false; }
-  coach.state.prefs.explain = needsWords(draft.level);
-  coach.saveUser({ sex: draft.sex, birth: new Date().getFullYear() - read(draft.age), since: sinceMonths(MONTHS[draft.level]), weight: read(draft.weight) });
+  coach.state.prefs.explain = months < MONTHS.intermediate;
+  coach.saveUser({ sex: draft.sex, birth: new Date().getFullYear() - read(draft.age), since: sinceMonths(months), weight: read(draft.weight) });
   return true;
 }
 
