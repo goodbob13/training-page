@@ -27,13 +27,21 @@ export const ACTIVITY = {
   high: [1.75, 'Много', '5–6 тренировок в неделю'], top: [2, 'Очень много', 'физическая работа и тренировки'],
 };
 export const GOALS = { gain: 'Набор', keep: 'Поддержание', cut: 'Сушка' };
-export const emptyFood = () => ({ height: null, activity: 'mid', goal: 'keep', careful: false });
+/**
+ * target и by: желаемый вес и день, к которому он нужен. adjust: поправка по весам, ккал. since: с какого дня действует нынешняя цифра,
+ * fresh: это новая цель, а не поправка. log: как менялась норма [[день, было, стало, почему], …].
+ * split: разные дни. meals, avoid, menu, today: еда на день, см. js/menu.js.
+ */
+export const emptyFood = () => ({ height: null, activity: 'mid', goal: 'keep', careful: false,
+  target: null, by: null, adjust: 0, since: null, fresh: true, log: [], split: false, meals: null, avoid: [], menu: null, today: null });
+export const KCAL_PER_KG = 7700; // запас энергии в килограмме жира; прогноз с ним примерный
 
 const SURPLUS = { beginner: 0.15, intermediate: 0.1, advanced: 0.05 };
 const PROTEIN = { gain: 1.8, keep: 1.6, cut: 2 }; // г на кг веса
 const FAT_SHARE = 0.27, FAT_MIN = 0.8;            // доля калорий и г на кг
 const MAX_DEFICIT = 500, FLOOR = 1200, OLDER = 65;
 const LOW_BMI = 18.5, HIGH_BMI = 30;
+const MIN_SHIFT = 100;                            // ккал: меньше этого на весах не увидеть
 
 // Средняя потребность детей и подростков по МР 2.3.1.0253-21: [до какого возраста, ккал, белки, жиры, углеводы]
 const YOUNG = {
@@ -49,8 +57,9 @@ const round = (value, step) => Math.round(value / step) * step;
 /**
  * Норма человека {sex, age, weight, level} при настройках food.
  * kind: young (средняя цифра для возраста, без целей), careful (не считаем), empty (нет роста), thin (сушку не считаем), norm.
+ * keep: сколько уходит за день, с поправкой по весам. pace: как должен меняться вес, кг в неделю. today нужен, если задан срок.
  */
-export function foodNorm({ sex, age, weight, level }, food) {
+export function foodNorm({ sex, age, weight, level }, food, today = 0) {
   if (food.careful) return { kind: 'careful' };
   if (age < ADULT) {
     const [, kcal, protein, fat, carbs] = YOUNG[sex].find(([to]) => age <= to);
@@ -60,18 +69,25 @@ export function foodNorm({ sex, age, weight, level }, food) {
   const square = (food.height / 100) ** 2, bmi = weight / square;
   if (food.goal === 'cut' && bmi < LOW_BMI) return { kind: 'thin', bmi };
 
-  const rest = restEnergy({ sex, age, weight }, food.height), keep = rest * ACTIVITY[food.activity][0];
+  const rest = restEnergy({ sex, age, weight }, food.height), adjust = food.adjust ?? 0, keep = Math.max(rest * ACTIVITY[food.activity][0] + adjust, rest);
   let kcal = keep;
-  if (food.goal === 'gain') kcal = keep * (1 + SURPLUS[level]);
+  if (food.goal === 'gain') kcal = keep + unhurried(keep * SURPLUS[level], weight, food, today);
   if (food.goal === 'cut') {
     const share = age >= OLDER ? 0.1 : bmi < 25 ? 0.15 : 0.2;
-    kcal = Math.min(keep, Math.max(keep - Math.min(keep * share, MAX_DEFICIT), rest, FLOOR));
+    kcal = Math.min(keep, Math.max(keep - unhurried(Math.min(keep * share, MAX_DEFICIT), weight, food, today), rest, FLOOR));
   }
+  const pace = (kcal - keep) * 7 / KCAL_PER_KG;
   kcal = round(kcal, 10);
   // При большом лишнем весе белок и жиры считаем не от всего веса: жировая ткань их почти не требует
   const lean = bmi > HIGH_BMI ? 25 * square + (weight - 25 * square) / 4 : weight;
   const protein = round(lean * PROTEIN[food.goal], 5), fat = round(Math.max(lean * FAT_MIN, kcal * FAT_SHARE / 9), 5);
-  return { kind: 'norm', kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi };
+  return { kind: 'norm', kcal, protein, fat, carbs: Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)), keep: round(keep, 10), rest: round(rest, 10), bmi, pace };
+}
+
+/** Если до срока далеко, хватит меньшего избытка или дефицита. Больше обычного не даём: срок сдвинется, зато без вреда. */
+function unhurried(usual, weight, { target, by }, today) {
+  if (!target || !by || by <= today) return usual;
+  return Math.min(usual, Math.max(MIN_SHIFT, Math.abs(target - weight) * KCAL_PER_KG / (by - today)));
 }
 
 /** Доли калорий: [белки, жиры, углеводы] в процентах, вместе 100. */

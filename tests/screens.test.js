@@ -18,6 +18,8 @@ const { author, catalog: shop, list, program } = await Promise.all(['catalog', '
 const { advice, direction, help, quiz, welcome } = await import('../js/screens/help.js');
 const { maxes } = await import('../js/screens/maxes.js');
 const { profile, progress } = await import('../js/screens/me.js');
+const { menu } = await import('../js/screens/diet.js');
+const { dayOf } = await import('../js/weight.js');
 const { warmup } = await import('../js/screens/warmup.js');
 const { TOPICS } = await import('../js/food.js');
 
@@ -27,6 +29,13 @@ const PEOPLE = {
   'без анкеты': coach => { coach.state.user = null; },
   'с анкетой': () => {},
   'с нормой еды': coach => { coach.state.food = { ...emptyFood(), height: 180 }; },
+  'с прежней записью нормы': coach => { coach.state.food = { height: 180, activity: 'mid', goal: 'cut', careful: false }; },
+  'с целью и весом': coach => {
+    const today = dayOf(coach.now());
+    coach.state.weights = Array.from({ length: 12 }, (_, i) => [today - 33 + i * 3, 84 - i * 0.05]);
+    coach.state.food = { ...emptyFood(), height: 180, goal: 'cut', target: 76, by: today + 30, split: true, since: today - 40, log: [[today - 40, 2500, 2400, -0.1]] };
+  },
+  'подросток': coach => { coach.state.user.birth = 2012; coach.state.food = emptyFood(); },
 };
 
 for (const [who, prepare] of Object.entries(PEOPLE)) {
@@ -57,6 +66,7 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
     for (const x of people.items) await show(x.id, person, { id: x.id });
     for (const x of exercises.items) await show(x.id, exercise, { name: x.name, id: x.id });
     await show('Прогресс', progress);
+    await show('Еда на сегодня', menu);
     await show('Максимумы', maxes);
     assert.match(await show('Профиль', profile), />Профиль</);
   });

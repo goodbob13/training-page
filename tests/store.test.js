@@ -257,3 +257,21 @@ test('ненужные части живут недолго и не копятс
   assert.equal(await a.erase(), true);
   assert.ok(sky.data.size <= 3, 'после удаления чисто сразу');
 });
+
+test('взвешивания с двух устройств складываются', async () => {
+  const sky = cloud(), a = await device(sky);
+  a.state.user = { sex: 'male' };
+  a.state.weights = [[100, 80]];
+  a.save();
+  await a.flush();
+  const b = await device(sky);
+  a.state.weights.push([103, 79.8]);
+  a.save();
+  b.state.weights.push([102, 79.9]);
+  b.save();
+  await Promise.all([a.flush(), b.flush()]);
+  await a.pull();
+  await b.pull();
+  await a.pull();
+  for (const x of [a, b]) assert.deepEqual(x.state.weights, [[100, 80], [102, 79.9], [103, 79.8]]);
+});

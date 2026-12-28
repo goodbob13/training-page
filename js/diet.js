@@ -1,0 +1,126 @@
+// Питание человека: соединяет норму, вес и меню с дневником. Об экране ничего не знает.
+import { ADULT, emptyFood, foodNorm } from './food.js';
+import { AVOID, another, buildDay, mealCount, options, pickDay, splitNorm } from './menu.js';
+import { byWeeks, check, dayOf, forecast, reached, record, smooth, targetFault, together, trendWeight } from './weight.js';
+import { STRENGTH } from './domain.js';
+
+const LOG_LIMIT = 40, REMIND = 7, NOTICED = 50, SETTLED = 14;
+const USUAL_TRAININGS = { low: 1, mid: 3, high: 5, top: 5 }; // если программа не выбрана
+
+export class Diet {
+  constructor(coach) { this.coach = coach; }
+
+  get #state() { return this.coach.state; }
+  get today() { return dayOf(this.coach.now()); }
+  get weights() { return this.#state.weights; }
+  /** Настройки нормы или null, если расчёт выключен. */
+  get food() { return this.#state.food && { ...emptyFood(), ...this.#state.food }; }
+  /** Человек со сглаженным весом: норма не прыгает от воды и ужина. */
+  get person() {
+    const { athlete, level } = this.coach;
+    return athlete && { ...athlete, level, weight: trendWeight(this.weights) ?? athlete.weight };
+  }
+  /** Следить за весом предлагаем только взрослым и не в особом случае. */
+  get watches() { return !!this.person && this.person.age >= ADULT && !this.food?.careful; }
+
+  get norm() { return this.food && this.person && foodNorm(this.person, this.food, this.today); }
+  get on() { return this.norm?.kind === 'norm'; }
+
+  // ---------- Настройки ----------
+  turn(on) { this.#save(on ? { ...emptyFood(), since: this.today } : null); }
+
+  set(fields) {
+    const food = this.food, changed = key => key in fields && fields[key] !== food[key];
+    const next = { ...food, ...fields };
+    if (changed('goal')) Object.assign(next, { since: this.today, fresh: true, target: null, by: null });
+    if (changed('activity') || changed('height')) Object.assign(next, { since: this.today, adjust: 0 }); // формула другая, прежняя поправка к ней не подходит
+    const before = this.norm?.kcal;
+    this.#save(next);
+    if ((changed('target') || changed('by')) && Math.abs(this.norm?.kcal - before) >= NOTICED) this.#save({ ...next, since: this.today }); // ест теперь иначе: наблюдаем заново
+  }
+
+  #save(food) { this.#state.food = food; this.coach.store.save(); }
+
+  // ---------- Вес ----------
+  weigh(kg, day = this.today) {
+    this.#state.weights = record(this.weights, day, kg);
+    this.#latest();
+  }
+
+  forget(day) {
+    this.#state.weights = this.weights.filter(([d]) => d !== day);
+    this.#latest();
+  }
+
+  #latest() {
+    if (this.weights.length) this.#state.user.weight = this.weights.at(-1)[1];
+    this.coach.store.save();
+  }
+
+  /** Давно не взвешивался, а норма этого ждёт. */
+  get overdue() { return this.on && this.watches && this.today - (this.weights.at(-1)?.[0] ?? 0) >= REMIND; }
+
+  // ---------- Сверка и цель ----------
+  get check() { return this.on ? check(this.person, this.food, this.weights, this.today) : null; }
+
+  /** Ответ на предложение. follow: ел по норме, цифру меняем. Иначе начинаем наблюдать заново. */
+  answer(follow) {
+    const { check, food, norm, today } = this;
+    if (check?.kind !== 'change') return;
+    const log = follow ? [...food.log, [today, norm.kcal, check.to, Math.round(check.rate * 100) / 100]].slice(-LOG_LIMIT) : food.log;
+    this.#save({ ...food, adjust: food.adjust + (follow ? check.shift : 0), since: today, fresh: false, log });
+  }
+
+  get fault() { return this.food && targetFault(this.person, this.food); }
+  get forecast() { return this.on ? forecast(this.person, this.food, this.today) : null; }
+  get reached() { return this.on && reached(this.person.weight, this.food); }
+
+  /** Вес и сила за месяц вместе. */
+  get together() {
+    const { log, history, maxes } = this.#state, now = this.coach.now(), { food } = this;
+    const settled = food && !(food.fresh && this.today - (food.since ?? 0) < SETTLED); // цель только что сменили: судить по прошлым неделям рано
+    return { ...together({ weights: this.weights, history, log, lifts: STRENGTH.filter(x => maxes[x]), goal: settled ? food.goal : null, now }), weeks: byWeeks(log, now, 8) };
+  }
+  get line() { return smooth(this.weights); }
+
+  // ---------- День ----------
+  get trainings() { return this.coach.current?.program.dpw ?? USUAL_TRAININGS[this.food.activity]; }
+  /** Нормы тренировочного дня и дня отдыха или null, если дни одинаковые. */
+  get split() { return this.on && this.food.split ? splitNorm(this.norm, this.trainings) : null; }
+
+  /** Сегодня тренировка? Как человек отметил, иначе по дневнику и плану. */
+  get training() {
+    const { today: chosen } = this.food;
+    if (chosen?.[0] === this.today) return chosen[1];
+    const { current } = this.coach;
+    return this.#state.log.some(w => dayOf(w.finished) === this.today) || !!current?.day.items.length;
+  }
+  choose(training) { this.#save({ ...this.food, today: [this.today, training] }); }
+
+  /** Цель на сегодня. */
+  get goal() { const { split } = this; return split ? split[this.training ? 'train' : 'rest'] : this.norm; }
+
+  get #count() { return mealCount(this.norm.kcal, this.food.meals); }
+
+  get picks() {
+    const { menu, avoid } = this.food, count = this.#count;
+    return menu?.day === this.today && menu.picks.length === count ? menu.picks : pickDay(count, avoid, this.today);
+  }
+
+  get meals() { return { ...buildDay(this.goal, this.picks, this.food.avoid), goal: this.goal }; }
+
+  swap(i) { this.#menu(this.picks.map((id, n) => n === i ? another(this.picks, i, this.food.avoid) : id)); }
+  shuffle() {
+    const turn = (this.food.menu?.day === this.today ? this.food.menu.turn ?? 0 : 0) + 1;
+    this.#menu(pickDay(this.#count, this.food.avoid, this.today + turn), turn);
+  }
+  #menu(picks, turn = this.food.menu?.turn) { this.#save({ ...this.food, menu: { day: this.today, picks, turn } }); }
+
+  /** Убирает или возвращает группу продуктов. false, если без неё день не собрать. */
+  toggle(key) {
+    const { avoid } = this.food, next = avoid.includes(key) ? avoid.filter(x => x !== key) : [...avoid, key].filter(x => AVOID[x]);
+    if (['morning', 'main', 'snack'].some(slot => options(slot, next).length < 2)) return false;
+    this.#save({ ...this.food, avoid: next, menu: null });
+    return true;
+  }
+}

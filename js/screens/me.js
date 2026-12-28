@@ -1,9 +1,11 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH } from '../domain.js';
-import { ADULT, emptyFood } from '../food.js';
+import { ADULT } from '../food.js';
 import { LEVEL, LIFT, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
+import { togetherSection, weightActions, weightSection } from './diet.js';
 import { normResult, normSection } from './food.js';
+import { dayOf } from '../weight.js';
 import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
 
 const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
@@ -23,13 +25,14 @@ export const progress = {
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
         ${gains.length ? `<div class="win"><p>Расчётный максимум с начала цикла: ${gains.join(', ')}.</p>${picture('medved')}</div>` : ''}`)}<main>
+      ${weightSection(coach)}${togetherSection(coach)}
       <section class="band"><div class="in"><h2>Мои максимумы</h2><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
   },
 
-  actions: { fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
+  actions: { ...weightActions, fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
 };
 
 /** Линия расчётного максимума. Точка под пальцем показывает значение и дату. */
@@ -87,11 +90,19 @@ const STATUS = {
 };
 const nearest = since => Object.keys(EXPERIENCE).map(Number).reduce((a, b) => Math.abs(sinceMonths(b) - since) < Math.abs(sinceMonths(a) - since) ? b : a);
 
-function setFood(app, food) {
-  app.coach.state.food = food;
-  app.store.save();
+function setFood(app, fields) {
+  app.coach.diet.set(fields);
   app.render();
 }
+
+/** Желаемый вес и срок: меняем только ответ, поля остаются на месте. */
+function saveGoal(app, fields) {
+  const { food } = app.coach.diet;
+  if (Object.keys(fields).every(key => fields[key] === food[key])) return;
+  app.coach.diet.set(fields);
+  document.getElementById('norm').innerHTML = normResult(app.coach);
+}
+const saveDay = (app, text) => saveGoal(app, { by: /^\d{4}-\d\d-\d\d$/.test(text) ? dayOf(new Date(`${text}T12:00`).getTime()) : null });
 
 const experience = months => `<div class="row half">${Object.entries(EXPERIENCE).map(([key, text]) => button('since', key, text, { pressed: +key === months })).join('')}</div>`;
 const HOW = more('Как это работает', `<ul><li><b>Рабочий вес</b> это процент от твоего максимума с округлением до шага.</li>
@@ -152,25 +163,31 @@ export const profile = {
       app.toast('Сохранено');
     },
     step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
-    foodOn: ({ app }) => setFood(app, emptyFood()),
-    foodOff: ({ app }) => setFood(app, null),
-    goal: ({ app }, goal) => setFood(app, { ...app.coach.state.food, goal }),
-    activity: ({ app }, activity) => setFood(app, { ...app.coach.state.food, activity }),
-    careful: ({ app }) => setFood(app, { ...app.coach.state.food, careful: !app.coach.state.food.careful }),
+    foodOn: ({ app }) => { app.coach.diet.turn(true); app.render(); },
+    foodOff: ({ app }) => { app.coach.diet.turn(false); app.render(); },
+    goal: ({ app }, goal) => setFood(app, { goal }),
+    activity: ({ app }, activity) => setFood(app, { activity }),
+    split: ({ app }) => setFood(app, { split: !app.coach.diet.food.split }),
+    careful: ({ app }) => setFood(app, { careful: !app.coach.diet.food.careful }),
     festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
   },
 
   on: {
-    input: aboutEvents.input,
+    input(context, field) {
+      aboutEvents.input(context, field);
+      if (field.dataset.field === 'by') saveDay(context.app, field.value); // календарь телефона не уводит из поля
+    },
     blur({ app }, field) {
       const name = field.dataset.field;
-      if (!name) return;
-      const value = read(field.value), [low, high] = LIMITS[name];
+      if (!name || name === 'by') return;
+      if (name === 'target' && !field.value.trim()) return saveGoal(app, { target: null });
+      const value = read(field.value), [low, high] = LIMITS[name === 'target' ? 'weight' : name];
       if (name === 'height' && !field.value.trim()) return;
       if (!(value >= low && value <= high) || (name === 'age' && value % 1)) { app.toast(`Нужно число от ${low} до ${high}`); return app.render(); }
-      const { athlete, state } = app.coach, before = name === 'height' ? state.food.height : athlete[name];
+      const { athlete } = app.coach, { food } = app.coach.diet, before = name in (food ?? {}) ? food[name] : athlete[name];
       if (value === before) return;
-      if (name === 'height') { state.food.height = value; app.store.save(); }
+      if (name === 'target') return saveGoal(app, { target: value });
+      if (name === 'height') app.coach.diet.set({ height: value });
       else app.coach.saveUser(name === 'age' ? { birth: new Date().getFullYear() - value } : { weight: value });
       if (name === 'age' && (before < ADULT) !== (value < ADULT)) app.render();
       const norm = document.getElementById('norm');

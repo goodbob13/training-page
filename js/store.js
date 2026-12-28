@@ -26,7 +26,8 @@ export const emptyState = () => ({
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true, explain: false }, // explain: план словами и с картинками, для начинающих
   erased: 0,        // когда дневник удалили: более старые тренировки с других устройств не возвращаем
-  food: null,       // личная норма питания {height, activity, goal, careful}; null: выключена
+  food: null,       // личная норма питания, поля в emptyFood() из js/food.js; null: выключена
+  weights: [],      // взвешивания [[номер дня, кг], …], старые первыми
 });
 
 /** Достраивает сохранённое состояние. Открытую тренировку вели только первые версии, теперь её нет. */
@@ -192,11 +193,11 @@ export class Store {
     const adopt = theirs.core && (erased === mine.erased ? !this.#synced || meta.rev > this.#rev : erased > mine.erased);
     if (adopt) {
       this.state = { ...theirs.core, history: theirs.history ?? mine.history, log: theirs.log };
-      const added = (unsent || !theirs.whole || !this.#known(meta)) && this.#merge(mine.log);
+      const added = (unsent || !theirs.whole || !this.#known(meta)) && this.#merge(mine);
       this.#rev = this.#synced = meta.rev;
       if (added || !theirs.whole) this.#touch();
     } else {
-      this.#merge(theirs.log);
+      this.#merge({ log: theirs.log, weights: theirs.core?.weights });
       this.#touch();
     }
     this.#parts = theirs.parts;
@@ -270,11 +271,13 @@ export class Store {
     return { whole, parts, core: saved && revive(saved), history: text(history), log: lines };
   }
 
-  /** Добавляет тренировки, которых здесь нет. true, если такие нашлись. */
-  #merge(log) {
+  /** Добавляет тренировки и взвешивания, которых здесь нет. true, если такие нашлись. */
+  #merge({ log, weights = [] }) {
     const known = new Set(this.state.log.map(x => x.id)), added = log.filter(x => !known.has(x.id) && x.id > this.state.erased);
     this.state.log = [...this.state.log, ...added].sort((a, b) => a.id - b.id);
-    return added.length > 0;
+    const { weights: mine, erased } = this.state, days = new Set(mine.map(([day]) => day)), extra = weights.filter(([day]) => !days.has(day) && day >= Math.floor(erased / 864e5));
+    this.state.weights = [...mine, ...extra].sort((a, b) => a[0] - b[0]);
+    return added.length + extra.length > 0;
   }
 
   /** Новая версия. Доли миллисекунды случайные, чтобы версии двух устройств не совпали. */

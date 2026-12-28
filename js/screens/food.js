@@ -1,11 +1,12 @@
 // Раздел «Питание»: список подкатегорий, подкатегория, карточка и личная норма для базы и профиля.
 import { foods } from '../base.js';
-import { ACTIVITY, ADULT, GOALS, PROOF, TOPICS, foodNorm, shares } from '../food.js';
+import { ACTIVITY, ADULT, GOALS, PROOF, TOPICS, shares } from '../food.js';
 import { button, esc, header, linkify, num } from '../ui.js';
 import { ageOf } from './cardio.js';
+import { goalFields, goalText, splitSwitch, splitTable } from './diet.js';
 
 const SAFETY = 'komu-nelzya', START = ['racion-s-nulya', 'tarelka', 'komu-nelzya', 't-grechka'];
-const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src="img/food/${name}.svg" alt="" loading="lazy" width="${name.startsWith('s-') ? 340 : 160}" height="${name.startsWith('s-') ? 200 : 140}">`;
+export const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src="img/food/${name}.svg" alt="" loading="lazy" width="${name.startsWith('s-') ? 340 : 160}" height="${name.startsWith('s-') ? 200 : 140}">`;
 /** Название. Длинные составные слова можно перенести в стыке. */
 const title = x => esc(x.name).replace(/([Сс]редиземно)(мор)/, '$1&shy;$2');
 const plain = art => !art.startsWith('s-'); // одиночный предмет, а не натюрморт
@@ -27,11 +28,11 @@ export function foodList(coach) {
 }
 
 /** Личная норма над разделом. Выключена: только неброская ссылка. */
-function mine({ state, athlete, level }) {
+function mine({ state, diet }) {
   if (!state.user) return '';
-  const norm = state.food && foodNorm({ ...athlete, level }, state.food);
+  const { norm } = diet;
   if (norm?.kind !== 'norm') return norm ? '' : `<p>${button('go', 'profile', 'Посчитать мои калории и БЖУ', { cls: 'plain' })} можно в профиле, это по желанию.</p>`;
-  return `<div class="note"><p><b>Твоя норма: ${GOALS[state.food.goal].toLowerCase()}</b></p>${numbers(norm)}<p>${button('go', 'profile', 'Изменить в профиле', { cls: 'plain' })}</p></div>`;
+  return `<div class="note"><p><b>Твоя норма: ${GOALS[state.food.goal].toLowerCase()}</b></p>${numbers(norm)}<div class="row">${button('go', 'menu', 'Еда на сегодня')}${button('go', 'profile', 'Изменить в профиле')}</div></div>`;
 }
 
 // ---------- Подкатегория ----------
@@ -93,7 +94,7 @@ const day = ({ day: meals, total }) => `<ol class="menu">${meals.map(x => `<li>$
   ${meals.length > 1 ? `<p><b>За день около ${Math.round(total.kcal / 50) * 50} ккал:</b> белков ${total.p} г, жиров ${total.f} г, углеводов ${total.c} г. Граммы сырых продуктов. Порции меняй под себя.</p>` : ''}`;
 
 // ---------- Личная норма: ответ для профиля и базы ----------
-const numbers = norm => `<dl class="four">${[[norm.kcal, 'ккал в день'], [`${norm.protein} г`, 'белки'], [`${norm.fat} г`, 'жиры'], [`${norm.carbs} г`, 'углеводы']].map(([value, name]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>${macroBar(shares(norm))}`;
+export const numbers = norm => `<dl class="four">${[[norm.kcal, 'ккал в день'], [`${norm.protein} г`, 'белки'], [`${norm.fat} г`, 'жиры'], [`${norm.carbs} г`, 'углеводы']].map(([value, name]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>${macroBar(shares(norm))}`;
 
 const ADVICE = {
   gain: 'Вес должен расти медленно: 1–2% в месяц у новичка, меньше у опытных. Растёт быстрее? Убери 150 ккал.',
@@ -101,26 +102,29 @@ const ADVICE = {
   cut: 'Цель: 0,5–1% веса в неделю. Уходит быстрее или нет сил на тренировках? Прибавь 150 ккал.',
 };
 
-export function normResult({ state, athlete, level }) {
-  const norm = foodNorm({ ...athlete, level }, state.food);
+export function normResult({ state, diet }) {
+  const { norm } = diet;
   if (norm.kind === 'careful') return '<p class="note">Здесь формулы не подходят, поэтому цифр не будет. Сколько и чего есть, реши вместе с врачом. В базе есть спокойные советы без подсчёта: метод тарелки и питание по возрасту.</p>';
   if (norm.kind === 'empty') return '<p>Впиши рост, и здесь появятся цифры.</p>';
   if (norm.kind === 'thin') return '<p class="note">Твой вес уже ниже нормы для роста, поэтому сушку не считаю: она навредит. Выбери поддержание или набор. Если вес уходит сам, покажись врачу.</p>';
   if (norm.kind === 'young') {
     return `<div class="note"><p><b>В среднем в твоём возрасте</b></p>${numbers(norm)}<p>Это средняя цифра из норм питания, а не цель: у тебя может быть больше или меньше, особенно если много спорта. До 18 лет считать калории и худеть диетами не нужно. Ешь досыта обычную еду.</p></div>`;
   }
-  return `<div class="note">${numbers(norm)}<p>${ADVICE[state.food.goal]}</p>
-    <p class="mut">Обмен покоя около ${norm.rest} ккал, с твоей активностью ${norm.keep}. Формула Миффлина ошибается на 10% и больше, поэтому главный судья: весы и самочувствие.${state.food.goal === 'cut' ? ' Ниже обмена покоя не опускаю.' : ''}</p></div>`;
+  const { food } = diet;
+  return `<div class="note">${numbers(norm)}${goalText(diet) || `<p>${ADVICE[food.goal]}</p>`}${splitTable(diet)}
+    <div class="row">${button('go', 'menu', 'Еда на сегодня', { cls: 'main' })}${button('go', 'progress', 'Записать вес')}</div>
+    <p class="mut">За день у тебя уходит около ${norm.keep} ккал${food.adjust ? `: формула поправлена по весам на ${Math.abs(food.adjust)} ккал` : ', это пока по формуле'}. Она ошибается на 10% и больше, поэтому раз в неделю записывай вес: через две-три недели проверю цифру и предложу поправку.${food.goal === 'cut' ? ` Ниже обмена покоя, ${norm.rest} ккал, не опускаю.` : ''}</p></div>`;
 }
 
 /** Блок в профиле. По умолчанию выключен. */
 export function normSection(coach) {
-  const { food } = coach.state;
+  const { food } = coach.diet;
   if (!food) return `<h2>Калории и БЖУ</h2><p>По желанию посчитаю, сколько есть под твою цель. Без этого приложение работает так же.</p><div>${button('foodOn', '', 'Включить расчёт')}</div>`;
   const adult = coach.athlete.age >= ADULT;
   return `<h2>Калории и БЖУ</h2>${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
       <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, name, { pressed: key === food.goal })).join('')}</div>
       <h3>Активность</h3><div class="pair" role="group" aria-label="Активность">${Object.entries(ACTIVITY).map(([key, [, name, note]]) => button('activity', key, `${name}<small>${note}</small>`, { pressed: key === food.activity })).join('')}</div>
+      ${food.careful ? '' : `${goalFields(coach.diet)}${splitSwitch(food)}`}
       <div class="check">${button('careful', '', '<span>Особый случай</span><small>беременность, кормление, болезнь или было расстройство питания</small>', { pressed: food.careful })}</div>` : ''}
     <div id="norm">${normResult(coach)}</div><div>${button('foodOff', '', 'Выключить расчёт')}</div>`;
 }
