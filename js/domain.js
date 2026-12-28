@@ -174,12 +174,12 @@ export function closeWeek(states, growth, trained, planned) {
     let { value } = state, streak = 0, reason;
     if (state.outcome === MISSED) {
       streak = state.streak + 1;
-      reason = 'не хватило повторов, вес держим';
-      if (streak >= 2) [value, streak, reason] = [value * 0.95, 0, 'две тяжёлые недели подряд, снижаем на 5%'];
+      reason = 'не хватило повторов, вес оставляем прежним';
+      if (streak >= 2) [value, streak, reason] = [value * 0.95, 0, 'повторов не хватило две недели подряд, вес снижаем на 5%'];
     } else if (planned.has(lift) && !trained.has(lift)) {
-      [streak, reason] = [state.streak, 'движение пропущено, вес держим'];
+      [streak, reason] = [state.streak, 'упражнение пропущено, вес оставляем прежним'];
     } else if (state.outcome === HOLD) {
-      reason = 'было на пределе, вес держим';
+      reason = 'было очень тяжело, вес оставляем прежним';
     } else {
       [value, reason] = [value * (1 + growth), 'всё сделано'];
     }
@@ -301,7 +301,7 @@ function score(program, a, level, focus, days) {
   rule(-1.5 * gap * (days ? 2 : 1));
   if (!gap) {
     rule(0, `${target} ${target < 5 ? 'дня' : 'дней'} в неделю: `
-      + (days ? 'как ты просишь' : a.age >= 50 || a.minor ? 'хватает времени восстановиться' : 'оптимально для уровня'));
+      + (days ? 'как ты просишь' : a.age >= 50 || a.minor ? 'хватает времени восстановиться' : 'для твоего уровня это лучше всего'));
   }
 
   // Возраст
@@ -309,9 +309,9 @@ function score(program, a, level, focus, days) {
     if (has('masters')) rule(8, 'написана для тех, кому за сорок');
     if (count('hard', 'failure')) rule(-1);
     if (a.age >= 50) rule(-1.5 * count('hard', 'failure', 'heavy'));
-    if (a.age >= 50 && !count('hard', 'failure', 'heavy')) rule(1, 'без отказа и предельных весов');
+    if (a.age >= 50 && !count('hard', 'failure', 'heavy')) rule(1, 'без самых тяжёлых весов и подходов через силу');
   }
-  if (a.minor && !has('heavy')) rule(1, 'без предельных весов, упор на технику');
+  if (a.minor && !has('heavy')) rule(1, 'без самых тяжёлых весов, главное техника');
 
   // Вес тела
   if (a.heavy && program.sport === 'cf') {

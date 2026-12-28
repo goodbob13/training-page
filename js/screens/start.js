@@ -3,7 +3,7 @@ import { BAR, LEVELS, LIMITS } from '../domain.js';
 import { sportOf } from '../catalog.js';
 import { MONTHS, needsWords } from '../directions.js';
 import { platesWords } from '../plain.js';
-import { LEVEL_SHORT, ask, barbell, button, days, esc, face, facet, header, heaviest, kg, plural, read, sexButtons, sportAbout, sportButtons, weeks } from '../ui.js';
+import { LEVEL_SHORT, ask, barbell, button, days, esc, face, facet, header, heaviest, kg, minutes, plural, read, sexButtons, sportAbout, sportButtons, tipBand, weeks } from '../ui.js';
 import { dayChoices, goalChoices, programButton } from './catalog.js';
 import { homeActions, homePick, homeSetup } from './home.js';
 import { commitLifts, liftEvents, liftFields, liftHeader } from './maxes.js';
@@ -14,7 +14,7 @@ export const sinceMonths = months => Date.now() - months * MONTH;
 const CAREFUL = '<p><small>Травма, беременность, болезнь сердца или давление? Сначала поговори с врачом. Острая боль на тренировке значит «стоп».</small></p>';
 
 // ---------- О себе ----------
-// Ответы нового человека копятся в app.draft: {level, sex, age, weight}. В дневник они уходят, когда известно всё.
+// Ответы нового человека копятся в app.draft: {level, start, sex, age, weight}. В дневник они уходят, когда известно всё.
 export const aboutFields = draft => `${sexButtons(draft.sex)}<div class="fields">
   <label>Возраст, лет<input data-about="age" inputmode="numeric" autocomplete="off" value="${esc(draft.age ?? '')}"></label>
   <label>Вес, кг<input data-about="weight" inputmode="decimal" autocomplete="off" value="${esc(draft.weight ?? '')}"></label></div>`;
@@ -32,11 +32,15 @@ export function missing({ sex, age, weight }) {
   return fits(mass, LIMITS.weight) ? '' : `Нужен вес от ${LIMITS.weight[0]} до ${LIMITS.weight[1]} кг`;
 }
 
+/** Начинающий это до года. Подробно объясняем только первые 3 месяца, поэтому уточняем. */
+const asksStart = (draft, sport) => !sport && draft.level === 'beginner';
+/** Стаж по уровню, а для начинающего по уточнению. */
+const monthsOf = ({ level, start }) => MONTHS[level === 'beginner' ? start ?? level : level];
+
 /** Записывает анкету. Стаж в месяцах по ответу об опыте или точнее. false, если чего-то не хватает. */
-export function saveAbout(app, months = MONTHS[app.draft.level]) {
+export function saveAbout(app, months = monthsOf(app.draft)) {
   const { coach, draft } = app, problem = missing(draft);
   if (problem) { app.toast(problem); return false; }
-  coach.state.prefs.explain = months < MONTHS.intermediate;
   coach.saveUser({ sex: draft.sex, birth: new Date().getFullYear() - read(draft.age), since: sinceMonths(months), weight: read(draft.weight) });
   return true;
 }
@@ -53,6 +57,7 @@ export const about = {
     return ask(`${app.backButton()}<h1 tabindex="-1">Пара слов о тебе</h1><p>Нужно, чтобы подобрать нагрузку по силам.</p>
       <div class="answers">${sport ? `<h3>Опыт тренировок</h3><div class="pair" role="group" aria-label="Опыт тренировок">${button('experience', 'new', 'Начинаю с нуля', { pressed: draft.level === 'new' })}${
     button('experience', 'old', 'Уже тренируюсь', { pressed: !!draft.trained })}</div>` : ''}
+      ${asksStart(draft, sport) ? `<h3>Сколько тренируешься</h3><div class="pair" role="group" aria-label="Сколько тренируешься">${['new', 'beginner'].map(x => button('start', x, EXPERIENCE[MONTHS[x]], { pressed: draft.start === x })).join('')}</div>` : ''}
       <h3>Пол, возраст и вес</h3>${aboutFields(draft)}${button('ready', '', sport && !draft.trained ? 'Показать программу' : 'Дальше', { cls: 'go' })}</div>${CAREFUL}`);
   },
 
@@ -62,8 +67,10 @@ export const about = {
       Object.assign(app.draft, answer === 'new' ? { level: 'new', trained: false } : { level: null, trained: true });
       return app.render();
     },
+    start: ({ app }, answer) => { app.draft.start = answer; return app.render(); },
     ready: async ({ app, params }) => {
-      const { coach, draft } = app, { sport, key } = params, problem = sport && draft.level !== 'new' && !draft.trained ? 'Отметь, есть ли опыт тренировок' : missing(draft);
+      const { coach, draft } = app, { sport, key } = params;
+      const problem = sport && draft.level !== 'new' && !draft.trained ? 'Отметь, есть ли опыт тренировок' : asksStart(draft, sport) && !draft.start ? 'Отметь, сколько тренируешься' : missing(draft);
       if (problem) return app.toast(problem);
       if (sport && draft.trained) return app.push('list', { sport }); // сколько именно тренируется, спросит список
       if (!saveAbout(app)) return;
@@ -86,20 +93,20 @@ export async function choose(app, key) {
   const program = coach.catalog.get(key);
   if (!coach.state.user || draft.level) { // человек ещё знакомится: он мог вернуться и ответить иначе
     draft.level ??= program.level;
-    if (missing(draft)) return app.push(needsWords(draft.level) ? 'about' : 'setup', { key });
+    if (missing(draft) || (draft.level === 'beginner' && !draft.start)) return app.push(needsWords(draft.level) ? 'about' : 'setup', { key });
     saveAbout(app);
   }
-  if (!coach.state.prefs.explain || coach.knowsMaxes(program)) return app.push('setup', { key });
+  if (!coach.explain || coach.knowsMaxes(program)) return app.push('setup', { key });
   return firstLifts(coach, program).length ? app.push('weights', { key }) : begin(app, program);
 }
 
-/** Начинает цикл. Если уже идёт другой, сначала спрашивает. */
+/** Начинает программу. Если уже идёт другой, сначала спрашивает. */
 async function begin(app, program) {
   const { coach } = app, running = coach.state.cycle;
   if (running) {
     await app.need(coach.currentSport);
-    const old = coach.catalog.get(running.program)?.title ?? 'прежний цикл';
-    const sure = await app.ask(`Сейчас идёт «${old}»`, `Новый цикл начнётся с первой недели, а этот остановится. Максимумы и дневник сохранятся.`, 'Сменить программу', 'Оставить прежнюю');
+    const old = coach.catalog.get(running.program)?.title ?? 'прежняя программа';
+    const sure = await app.ask(`Сейчас идёт «${old}»`, `Новая программа начнётся с первой недели, а эта остановится. Максимумы и дневник сохранятся.`, 'Сменить программу', 'Оставить прежнюю');
     if (!sure) return;
   }
   coach.startCycle(program);
@@ -140,10 +147,10 @@ export const recommend = {
     const who = `${athlete.sex === 'male' ? 'мужчина' : 'женщина'}, ${plural(athlete.age, 'год', 'года', 'лет')}, ${kg(athlete.weight)}, уровень ${LEVEL_SHORT[level]}`;
     const shown = params.more ? others : others.slice(0, 4);
     return `${header(`<div class="hero">${face(app.festive)}<div><p>Советую программу</p><h1 tabindex="-1">${esc(p.title)}</h1></div></div>
-      <p>${esc(p.goal)}. ${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${p.minutes.join('–')} минут.</p>
+      <p>${esc(p.goal)}. ${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${minutes(...p.minutes)}.</p>
       ${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
       <div>${button('details', p.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`)}<main>
-      <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', sport)}${sportAbout(sport)}<div>${button('go', 'help', 'Не знаю, что выбрать', { cls: 'plain' })}</div>
+      ${tipBand(coach)}<section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', sport)}${sportAbout(sport)}<div>${button('go', 'help', 'Не знаю, что выбрать', { cls: 'plain' })}</div>
         ${facet('Цель', 'focus', goalChoices(sport, focuses), focus, 'Любая')}
         ${facet('Тренировок в неделю', 'days', dayChoices(dayCounts), wanted, 'Как советуешь')}
         ${dayCounts.length === 1 ? `<p class="mut">${focus ? 'Под эту цель' : 'На твоём уровне'} все программы на ${days(dayCounts[0])} в неделю.</p>` : ''}</div></section>
@@ -188,11 +195,11 @@ export const setup = {
     return `${top}
       <main><section class="band"><div class="in">
       ${athlete ? '' : `${aboutFields(app.draft)}${lifts.length ? '<h2>Максимумы</h2>' : ''}`}
-      ${low ? `<p class="note">По весу тела, стажу и максимумам тебе ближе уровень «${LEVEL_SHORT[level]}», а программа рассчитана на уровень «${LEVEL_SHORT[program.level]}». Начать можно, но на ступень ниже прогресс, скорее всего, пойдёт быстрее.</p>` : ''}
-      ${program.sport === 'hm' ? homeSetup(lifts, () => liftFields({ app, params }, lifts)) : lifts.length ? `<p>От них считаются все веса цикла. ${athlete ? 'Не знаешь какой-то максимум? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.'
-    : 'Можно ввести любой подход: 100 кг на 5 раз я сам пересчитаю в максимум. Не знаешь? Оставь пустым: прикину сам и уточню по твоим отчётам.'}${minor ? ' Тебе нет 18: вместо разового максимума лучше ввести чистый подход на 3–8 повторов.' : ''}</p>
-        ${liftFields({ app, params }, lifts)}` : '<p>Максимумы этой программе не нужны: рабочий вес подбираешь по запасу повторов. Я запомню его и подскажу, когда прибавить.</p>'}
-      ${button('start', '', 'Начать цикл', { cls: 'go' })}${athlete ? '' : CAREFUL}</div></section></main>`;
+      ${low ? `<p class="note">Судя по твоему опыту и максимумам, твой уровень «${LEVEL_SHORT[level]}», а программа рассчитана на уровень «${LEVEL_SHORT[program.level]}». Начать можно, но с программой попроще результат, скорее всего, придёт быстрее.</p>` : ''}
+      ${program.sport === 'hm' ? homeSetup(lifts, () => liftFields({ app, params }, lifts)) : lifts.length ? `<p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я посчитаю все веса программы. ${athlete ? 'Не знаешь? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.'
+    : 'Можно ввести любой подход: 100 кг на 5 раз я сам пересчитаю в максимум. Не знаешь? Оставь пустым: прикину сам и уточню по твоим отчётам.'}${minor ? ' Тебе нет 18: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.' : ''}</p>
+        ${liftFields({ app, params }, lifts)}` : '<p>Вводить ничего не нужно. Вес подберёшь на тренировке: такой, чтобы в конце подхода оставались силы ещё на пару повторов. Я запомню его и подскажу, когда прибавить.</p>'}
+      ${button('start', '', 'Начать программу', { cls: 'go' })}${athlete ? '' : CAREFUL}</div></section></main>`;
   },
 
   leave: context => commitLifts(context),

@@ -1,7 +1,10 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
-import { BAR, REP_LIFTS, STRENGTH, targetReps, usesMax, workingWeight } from './domain.js';
+import { BAR, REP_LIFTS, STRENGTH, isTimed, targetReps, usesMax, workingWeight } from './domain.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 import { DIRECTIONS } from './directions.js';
+import { plural } from './words.js';
+
+export { plural };
 
 // ---------- Слова ----------
 export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
@@ -14,9 +17,9 @@ export const LEVEL_SHORT = { beginner: 'начинающий', intermediate: 'с
 export const FOCUS = {
   pl: { general: 'Общая сила', squat: 'Присед', bench: 'Жим лёжа', deadlift: 'Становая тяга' },
   bb: { general: 'Всё тело', chest: 'Грудь', back: 'Спина', shoulders: 'Плечи', arms: 'Руки', legs: 'Ноги', glutes: 'Ягодицы' },
-  up: { general: 'Весь верх', vshape: 'V-силуэт', chestarms: 'Грудь и руки', strength: 'Сила' },
-  cf: { base: 'База', general: 'Общая форма', fatloss: 'Снижение жира', strength: 'Сила', engine: 'Выносливость',
-    gymnastics: 'Гимнастика', body: 'Крепкое тело', competition: 'Соревнования' },
+  up: { general: 'Весь верх', vshape: 'Широкие плечи и спина', chestarms: 'Грудь и руки', strength: 'Сила' },
+  cf: { base: 'Основы', general: 'Общая форма', fatloss: 'Снижение жира', strength: 'Сила', engine: 'Выносливость',
+    gymnastics: 'Турник и кольца', body: 'Крепкое тело', competition: 'Соревнования' },
   hm: { relief: 'Рельеф', strength: 'Сила', endurance: 'Выносливость' },
 };
 export const LIFT = {
@@ -25,12 +28,12 @@ export const LIFT = {
 };
 const OF_REPS = { pushup: 'отжиманий', pullup: 'подтягиваний', dip: 'отжиманий на брусьях' };
 export const OF_LIFT = {
-  squat: 'приседа', bench: 'жима лёжа', deadlift: 'становой', ohp: 'жима стоя', front_squat: 'фронтального приседа',
-  clean: 'взятия', snatch: 'рывка',
+  squat: 'максимума в приседе', bench: 'максимума в жиме лёжа', deadlift: 'максимума в становой', ohp: 'максимума в жиме стоя',
+  front_squat: 'максимума во фронтальном приседе', clean: 'максимума во взятии', snatch: 'максимума в рывке',
 };
 export const SOURCE = {
-  [ESTIMATED]: 'прикидка по анкете', [DERIVED]: 'прикидка по соседнему движению', [TESTED]: 'проверен на тренировке',
-  [PLANNED]: 'пересчитан по плану', [CALIBRATED]: 'уточнён по подходу', entered: 'введён тобой', sample: 'пример',
+  [ESTIMATED]: 'это моя оценка по анкете', [DERIVED]: 'это моя оценка по похожему упражнению', [TESTED]: 'проверено на тренировке',
+  [PLANNED]: 'пересчитано после прошлой недели', [CALIBRATED]: 'уточнено по твоему подходу', entered: 'это твоя цифра', sample: 'это пример',
 };
 
 export const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -40,15 +43,12 @@ export const half = value => Math.round(value * 2) / 2;
 export const pct = value => num(+(value * 100).toFixed(1));
 export const lower = text => text[0].toLowerCase() + text.slice(1);
 
-/** 5, «день», «дня», «дней» → «5 дней». */
-export function plural(n, one, few, many) {
-  const tail = n % 100;
-  return `${n}\u00a0${tail > 10 && tail < 15 ? many : tail % 10 === 1 ? one : tail % 10 > 1 && tail % 10 < 5 ? few : many}`;
-}
 export const days = n => plural(n, 'день', 'дня', 'дней');
 export const dayName = ({ week, day }) => `Неделя ${week + 1}, день ${day + 1}`;
 export const date = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 export const weeks = n => plural(n, 'неделя', 'недели', 'недель');
+/** «22 минуты», «45–60 минут»: слово согласуем с последним числом. */
+export const minutes = (...range) => { const word = plural(range.at(-1), 'минута', 'минуты', 'минут').split('\u00a0')[1]; return `${range.join('–')}\u00a0${word}`; };
 
 export function clock(seconds) {
   const s = Math.max(0, Math.round(seconds));
@@ -60,7 +60,9 @@ export function maxText(lift, value) {
   return lift === 'row' || lift === 'run' ? clock(value) : kg(half(value));
 }
 
-export const reserveText = rir => rir === 0 ? 'до отказа' : `запас ${rir}`;
+/** Отдых в таблице: «45 сек», «1,5 мин». */
+const restText = rest => rest < 60 || rest % 30 ? `${rest}\u00a0сек` : `${num(rest / 60)}\u00a0мин`;
+export const reserveText = rir => rir === 0 ? 'до отказа' : `запас ${plural(rir, 'повтор', 'повтора', 'повторов')}`;
 
 /** Число из поля: «82,5» и «82.5» одинаковы. NaN, если не число. */
 export const read = text => /^\s*\d+([.,]\d+)?\s*$/.test(text) ? parseFloat(text.replace(',', '.')) : NaN;
@@ -113,6 +115,11 @@ export const header = html => `<header class="band"><div class="in">${html}</div
 /** Экран-вопрос: одна шапка на всю высоту. */
 export const ask = html => header(html).replace('class="band"', 'class="band ask"');
 
+/** Подсказка тем, кто ответил, что только начинает: где прочитать про технику и питание. Её можно скрыть. */
+export const baseTip = ({ novice, state }) => !novice || state.prefs.tip === false ? '' : `<div class="note tip"><h3>Загляни в «Базу»</h3><p>Там ты найдёшь полезную информацию: как правильно делать упражнения и как питаться, чтобы видеть результат.</p>
+    <div class="row">${button('base', 'exercises', 'Техника упражнений')}${button('base', 'food', 'Питание')}</div><div>${button('hideTip', '', 'Скрыть подсказку', { cls: 'plain' })}</div></div>`;
+export const tipBand = coach => { const tip = baseTip(coach); return tip && `<section class="band"><div class="in">${tip}</div></section>`; };
+
 /** Переключатель «Объяснять подробно»: план словами и с картинками или таблицей. Действие explain общее для всех экранов. */
 export const explainSwitch = ({ explain }) => `<button type="button" class="switch" role="switch" aria-checked="${!!explain}" data-do="explain"><span><b>Объяснять подробно</b><small>${
   explain ? 'План словами и с картинками' : 'Сейчас план коротко, таблицей'}</small></span><i></i></button>`;
@@ -137,10 +144,10 @@ export function sideText(plates) {
   return [...count].map(([size, n]) => (n > 1 ? `${n}×` : '') + num(size)).join(' + ');
 }
 
-/** «25 + 10 на сторону», «пустой гриф» или «легче грифа 20 кг». */
+/** Что надеть на штангу, одной фразой. */
 export function platesText(weight, step) {
-  if (weight < BAR) return 'легче грифа 20 кг: возьми лёгкий гриф или гантели';
-  return weight === BAR ? 'пустой гриф 20 кг' : `гриф 20 кг и ${sideText(platesFor(weight, step))} на сторону`;
+  if (weight < BAR) return 'легче обычной штанги, она весит 20 кг: возьми лёгкую штангу или гантели';
+  return weight === BAR ? 'штанга без блинов, 20 кг' : `штанга 20 кг и блины ${sideText(platesFor(weight, step))} кг с каждой стороны`;
 }
 
 /** Большая штанга. put: блины въезжают на гриф. */
@@ -164,8 +171,8 @@ export function barbell(weight, step, put = true) {
 
 /** Маленькая половина штанги для таблицы. */
 function miniBar(weight, step) {
-  if (weight < BAR) return '<small>легче грифа 20 кг</small>';
-  if (weight === BAR) return '<small>пустой гриф</small>';
+  if (weight < BAR) return '<small>легче обычной штанги</small>';
+  if (weight === BAR) return '<small>штанга без блинов</small>';
   const plates = platesFor(weight, step);
   let x = 8, rects = '';
   for (const [, height, thick, color] of plates) {
@@ -174,7 +181,7 @@ function miniBar(weight, step) {
   }
   const width = Math.ceil(x + 9);
   return `<span class="ps"><svg viewBox="0 0 ${width} 40" height="34" aria-hidden="true"><rect x="0" y="18.5" width="${width}" height="3" fill="#9aa7ba"/>`
-    + `<rect x="5" y="13" width="2.5" height="14" fill="#9aa7ba"/>${rects}</svg><small>${sideText(plates)} на сторону</small></span>`;
+    + `<rect x="5" y="13" width="2.5" height="14" fill="#9aa7ba"/>${rects}</svg><small>${sideText(plates)} с каждой стороны</small></span>`;
 }
 
 /** Самые тяжёлые подходы со штангой, по одному на упражнение: [{item, weight}]. */
@@ -227,12 +234,12 @@ function row(item, previous, first, maxes, step, coach, pictureOf) {
     const target = targetReps(item, maxes);
     if (target) sets = `${item.sets} × ${target}`;
     load = `${pct(item.pct)}% от максимума ${OF_REPS[item.base]}`;
-    if (!target && item.harder) load = 'запас 2<small>Введи максимум, и я посчитаю повторы точнее</small>';
+    if (!target && item.harder) load = `${reserveText(2)}<small>Введи максимум, и я посчитаю повторы точнее</small>`;
   } else if (item.kind === 'max_reps') {
-    [sets, load] = ['1 × максимум', 'тест, только чистые повторы'];
+    [sets, load] = ['1 подход, сколько сможешь', 'проверка, считай только чистые повторы'];
   } else if (item.kind === 'heavy' || (item.kind === 'test' && !item.pct)) {
-    sets = `до тяжёлого на ${reps}`;
-    load = `${item.kind === 'test' ? 'тест, ' : ''}запас ${item.rir ?? 0}`;
+    sets = `до тяжёлого подхода на ${reps}`;
+    load = `${item.kind === 'test' ? 'проверка, ' : ''}${reserveText(item.rir ?? 0)}`;
   } else if (weight) {
     const share = `${pct(item.pct)}% от ${OF_LIFT[item.base]}`;
     load = item.kind === 'ramp'
@@ -242,7 +249,7 @@ function row(item, previous, first, maxes, step, coach, pictureOf) {
   } else if (usesMax(item)) {
     load = `${pct(item.pct)}% от ${OF_LIFT[item.base]}`;
   } else {
-    load = item.rir === null ? esc(item.note) : item.kind === 'ramp' ? `вес растёт, ${reserveText(item.rir)}` : reserveText(item.rir);
+    load = item.rir === null ? esc(item.note) : item.kind === 'ramp' ? `вес растёт, ${reserveText(item.rir)}` : isTimed(item) && item.rir > 0 ? 'не до предела' : reserveText(item.rir);
     const usual = coach?.accessoryWeight(item), aim = coach?.aim(item);
     if (usual) load = `<span class="kg">${kg(usual)}</span><small>${load}</small>`;
     if (aim) load += aimText(item, aim);
@@ -251,7 +258,7 @@ function row(item, previous, first, maxes, step, coach, pictureOf) {
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
   const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}`;
   return `<tr><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td class="s" data-l="Подходы">${sets}</td>`
-    + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${item.rest} с</td></tr>`;
+    + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${restText(item.rest)}</td></tr>`;
 }
 
 /** Чего добиваться сегодня в домашнем упражнении и когда пора его усложнить. */
@@ -260,11 +267,26 @@ export function aimText(item, { reps, harder }) {
   return reps ? `<small class="aim">Цель сегодня: ${reps} или больше</small>` : '';
 }
 
+/** Расшифровка таблиц этих дней: только то, что в них действительно есть. */
+export function tableHelp(days) {
+  const lifts = days.flatMap(day => day.items).filter(x => !x.metcon), has = check => lifts.some(check);
+  if (!lifts.length) return '';
+  const lines = [
+    '<b>3 × 10</b> это 3 подхода по 10 повторов. Подход это повторы подряд, без отдыха.',
+    has(x => usesMax(x) && x.kind !== 'reps_pct') && '<b>75% от максимума</b> это три четверти веса, который ты можешь поднять один раз.',
+    has(x => x.rir > 0 && !isTimed(x)) && '<b>Запас 2 повтора</b>: остановись, когда сил хватило бы ещё на 2 повтора.',
+    has(x => x.rir === 0) && '<b>До отказа</b>: пока получается сделать ещё один повтор без ошибок.',
+    has(x => x.kind === 'ramp') && '<b>Вес растёт</b>: каждый следующий подход чуть тяжелее.',
+    has(x => /^[A-ZА-Я]\d/.test(x.group ?? '')) && '<b>А1 и А2</b> это пара: делай эти упражнения по очереди.',
+  ].filter(Boolean);
+  return more('Как читать таблицу', `<ul>${lines.map(x => `<li>${x}</li>`).join('')}</ul>`);
+}
+
 /** coach и pictureOf нужны для сегодняшнего дня: тренер помнит прошлые веса и повторы, а картинка показывает упражнение. */
 export function dayTable(day, maxes, step, coach, pictureOf) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
   const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
-  return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас сил</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 /** Цикл как штанга: за каждую пройденную неделю блин, остальные ещё пустые. */
@@ -275,7 +297,7 @@ export function weekBar(done, total) {
     const at = `x="${num(64 + i * gap)}" y="${num(35 - height / 2)}" width="${num(width)}" height="${num(height)}" rx="${num(Math.min(5, width / 4))}"`.replaceAll(',', '.');
     return i < done ? `<rect ${at} fill="${color}" stroke="#0e1826" stroke-width="2"/>` : `<rect ${at} fill="#1b2431" stroke="${i === done ? color : '#5b6c88'}" stroke-width="1.8"${i === done ? '' : ' stroke-dasharray="4 4"'}/>`;
   }).join('');
-  return `<figure class="weeks"><figcaption>Собрано недель: ${done} из ${total}</figcaption><svg viewBox="0 0 364 70" aria-hidden="true"><rect x="0" y="32" width="364" height="6" rx="3" fill="#b9c5d6"/><rect x="38" y="22" width="13" height="26" rx="3" fill="#b9c5d6"/>${plates}</svg></figure>`;
+  return `<figure class="weeks"><figcaption>Пройдено недель: ${done} из ${total}</figcaption><svg viewBox="0 0 364 70" aria-hidden="true"><rect x="0" y="32" width="364" height="6" rx="3" fill="#b9c5d6"/><rect x="38" y="22" width="13" height="26" rx="3" fill="#b9c5d6"/>${plates}</svg></figure>`;
 }
 
 export const weekButtons = (count, active) => `<div class="row" role="group" aria-label="Недели">${

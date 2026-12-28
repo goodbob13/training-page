@@ -1,6 +1,6 @@
 // Домашние тренировки: цель, что есть дома и программа под это. Одни и те же вопросы стоят в подборе и во вкладке «Программы».
 import { GEAR, GEAR_NAMES, HOME_GOALS } from '../home.js';
-import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, plural, programCard, prose, sportAbout, sportButtons, weeks } from '../ui.js';
+import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, minutes, plural, programCard, prose, sportAbout, sportButtons, weeks } from '../ui.js';
 
 const GOALS = {
   relief: ['Рельеф', 'меньше жира, заметнее мышцы'],
@@ -21,7 +21,7 @@ const upper = text => text[0].toUpperCase() + text.slice(1);
 const gearChecks = own => `<div class="gear" role="group" aria-label="Что есть дома">${GEAR.map(x => button('homeGear', x,
   `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[x]}</svg><b>${upper(GEAR_NAMES[x])}</b>`, { pressed: own.includes(x) })).join('')}</div>`;
 const goalFacet = goal => facet('Цель', 'homeGoal', HOME_GOALS.map(x => [x, FOCUS.hm[x]]), goal);
-const facts = p => `${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${p.minutes.join('–')} минут`;
+const facts = p => `${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${minutes(...p.minutes)}`;
 
 // ---------- Подбор ----------
 /** Экран подбора: сначала вопрос о цели, потом о снарядах, потом программа. */
@@ -57,7 +57,7 @@ export function homeFilter(coach, view, levels = true) {
   const { goal, gear = [] } = saved(coach), p = goal && coach.homeProgram({ goal, gear, level: view.level });
   return `${levels ? levelButtons(view.level) : ''}
     ${goalFacet(goal)}<div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}<p class="mut">Ничего нет? Не отмечай ничего: будет программа с весом тела.</p></div>
-    ${p ? `<h2>Твоя программа</h2><div class="pick">${programCard('program', p, `Тренировка ${p.minutes.join('–')} минут`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
+    ${p ? `<h2>Твоя программа</h2><div class="pick">${programCard('program', p, `Тренировка ${minutes(...p.minutes)}`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
 }
 
 /** Действия общие для обоих экранов. */
@@ -106,5 +106,5 @@ export const homeGear = {
 
 /** Максимумы перед стартом домашней программы. */
 export const homeSetup = (lifts, fields) => lifts.length
-  ? `<p>От них считаются повторы в основных движениях. Не знаешь? Сделай по одному подходу до последнего чистого повтора. Можно и оставить пустым: в конце цикла будет проверка.</p>${fields()}`
-  : '<p>Повторы и вес подбираешь по запасу. Я запомню, сколько вышло, и подскажу, когда прибавить или усложнить.</p>';
+  ? `<p>Сколько раз ты можешь сделать подряд? От этого числа я посчитаю повторы. Не знаешь? Оставь пустым: в конце программы будет проверка.</p>${fields()}`
+  : '<p>Вводить ничего не нужно. На тренировке останавливайся, когда остаётся сил ещё на пару повторов. Я запомню, сколько вышло, и подскажу, когда прибавить.</p>';

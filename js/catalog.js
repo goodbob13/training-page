@@ -2,6 +2,7 @@
 
 import { grows } from './domain.js';
 import { buildHome } from './home.js';
+import { simple } from './words.js';
 
 export const SPORTS = ['bb', 'up', 'pl', 'cf', 'hm'];
 export const sportOf = key => key.slice(0, 2);
@@ -20,7 +21,7 @@ export class Catalog {
   }
 
   add(sport, raw) {
-    if (sport === 'hm') raw = buildHome(raw); // домашние недели собираются на месте
+    raw = sport === 'hm' ? buildHome(raw) : inSimpleWords(raw); // домашние недели собираются на месте и написаны просто
     const programs = raw.programs.map(p => program(sport, p, raw));
     this.#sports[sport] = { ...raw, programs, byKey: new Map(programs.map(p => [p.key, p])) };
     return this.#sports[sport];
@@ -28,6 +29,18 @@ export class Catalog {
 
   sport(sport) { return this.#sports[sport]; }
   get(key) { return this.#sports[sportOf(key)]?.byKey.get(key) ?? null; }
+}
+
+/** Заменяет жаргон в описаниях, правилах и подсказках. Названия программ, упражнений и недель не трогаем: по ним узнаёт дневник. */
+function inSimpleWords(raw) {
+  const cards = list => list.map(([title, text, ...rest]) => [title && simple(title), simple(text), ...rest]);
+  return {
+    ...raw,
+    programs: raw.programs.map(p => ({ ...p, goal: simple(p.goal), about: simple(p.about), after: simple(p.after ?? ''), cards: cards(p.cards) })),
+    coaches: raw.coaches.map(c => ({ ...c, cards: cards(c.cards) })),
+    ex: raw.ex.map(([name, card, tip = '', ...rest]) => [name, card, simple(tip), ...rest]),
+    ev: cards(raw.ev), tech: raw.tech.map(simple), rules: raw.rules.map(simple),
+  };
 }
 
 function program(sport, raw, data) {
@@ -52,9 +65,9 @@ function item(raw, data) {
     name, sets, reps, pct, base, note, rest, group, kind, loaded,
     harder, // как усложнить движение, когда вес прибавить нечем
     rir: rir < 0 ? null : rir,
-    tip: tip || commonTip || '',
+    tip: simple(tip || '') || commonTip || '',
     tech: tech ? data.tech[tech - 1] : '',
-    metcon: metcon && { label: metcon[0], scheme: metcon[1], work: metcon[2], minutes: metcon[3], score: metcon[4], format: metcon[5] },
+    metcon: metcon && { label: simple(metcon[0]), scheme: simple(metcon[1]), work: metcon[2], minutes: metcon[3], score: metcon[4], format: metcon[5] },
   };
 }
 

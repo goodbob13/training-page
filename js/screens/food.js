@@ -1,6 +1,6 @@
 // Раздел «Питание»: список подкатегорий, подкатегория, карточка и личная норма для базы и профиля.
 import { foods } from '../base.js';
-import { ACTIVITY, ADULT, GOALS, PROOF, TOPICS, foodNorm, shares } from '../food.js';
+import { ACTIVITY, ADULT, GOALS, GOAL_NOTES, PROOF, TOPICS, foodNorm, shares } from '../food.js';
 import { button, esc, header, linkify, num } from '../ui.js';
 import { ageOf } from './cardio.js';
 
@@ -30,7 +30,7 @@ export function foodList(coach) {
 function mine({ state, athlete, level }) {
   if (!state.user) return '';
   const norm = state.food && foodNorm({ ...athlete, level }, state.food);
-  if (norm?.kind !== 'norm') return norm ? '' : `<p>${button('go', 'profile', 'Посчитать мои калории и БЖУ', { cls: 'plain' })} можно в профиле, это по желанию.</p>`;
+  if (norm?.kind !== 'norm') return norm ? '' : `<p>${button('go', 'profile', 'Посчитать, сколько мне есть', { cls: 'plain' })} можно в профиле, это по желанию.</p>`;
   return `<div class="note"><p><b>Твоя норма: ${GOALS[state.food.goal].toLowerCase()}</b></p>${numbers(norm)}<p>${button('go', 'profile', 'Изменить в профиле', { cls: 'plain' })}</p></div>`;
 }
 
@@ -110,16 +110,16 @@ export function normResult({ state, athlete, level }) {
     return `<div class="note"><p><b>В среднем в твоём возрасте</b></p>${numbers(norm)}<p>Это средняя цифра из норм питания, а не цель: у тебя может быть больше или меньше, особенно если много спорта. До 18 лет считать калории и худеть диетами не нужно. Ешь досыта обычную еду.</p></div>`;
   }
   return `<div class="note">${numbers(norm)}<p>${ADVICE[state.food.goal]}</p>
-    <p class="mut">Обмен покоя около ${norm.rest} ккал, с твоей активностью ${norm.keep}. Формула Миффлина ошибается на 10% и больше, поэтому главный судья: весы и самочувствие.${state.food.goal === 'cut' ? ' Ниже обмена покоя не опускаю.' : ''}</p></div>`;
+    <p class="mut">Если весь день лежать, тело потратит около ${norm.rest} ккал, а с твоей активностью около ${norm.keep}. Это расчёт по формуле, она может ошибаться на 10% и больше, поэтому смотри на вес и самочувствие.${state.food.goal === 'cut' ? ` Меньше ${norm.rest} ккал не советую.` : ''}</p></div>`;
 }
 
 /** Блок в профиле. По умолчанию выключен. */
 export function normSection(coach) {
   const { food } = coach.state;
-  if (!food) return `<h2>Калории и БЖУ</h2><p>По желанию посчитаю, сколько есть под твою цель. Без этого приложение работает так же.</p><div>${button('foodOn', '', 'Включить расчёт')}</div>`;
+  if (!food) return `<h2>Сколько калорий мне нужно</h2><p>По желанию посчитаю калории, белки, жиры и углеводы под твою цель. Без этого приложение работает так же.</p><div>${button('foodOn', '', 'Включить расчёт')}</div>`;
   const adult = coach.athlete.age >= ADULT;
-  return `<h2>Калории и БЖУ</h2>${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
-      <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, name, { pressed: key === food.goal })).join('')}</div>
+  return `<h2>Сколько калорий мне нужно</h2>${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
+      <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, `${name}<small>${GOAL_NOTES[key]}</small>`, { pressed: key === food.goal })).join('')}</div>
       <h3>Активность</h3><div class="pair" role="group" aria-label="Активность">${Object.entries(ACTIVITY).map(([key, [, name, note]]) => button('activity', key, `${name}<small>${note}</small>`, { pressed: key === food.activity })).join('')}</div>
       <div class="check">${button('careful', '', '<span>Особый случай</span><small>беременность, кормление, болезнь или было расстройство питания</small>', { pressed: food.careful })}</div>` : ''}
     <div id="norm">${normResult(coach)}</div><div>${button('foodOff', '', 'Выключить расчёт')}</div>`;
