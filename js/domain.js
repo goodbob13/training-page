@@ -20,6 +20,9 @@ const STRENGTH_LEVELS = {
   female: { squat: [0.9, 1.35], bench: [0.55, 0.85], deadlift: [1.15, 1.7] },
 };
 
+/** Младше этого возраста тренировки советуем осторожнее. У питания свой порог: ADULT в js/food.js. */
+export const CHILD = 13;
+
 // Дату рождения не спрашиваем, поэтому возраст считаем от дня, когда человек его назвал: 31 декабря 17 лет, и 1 января тоже 17
 const FIRST_DAY = Date.UTC(2026, 11, 26); // день не записан: анкета из первых дней приложения
 /** Поля анкеты по названному возрасту. */
@@ -34,7 +37,7 @@ export function athlete(user, now = Date.now()) {
   return {
     ...user, age,
     years: (now - user.since) / DAY / 365.25,
-    minor: age < 18,
+    child: age < CHILD,
     // Вес, при котором бег и прыжки заметно нагружают суставы
     heavy: user.weight >= (user.sex === 'male' ? 110 : 90),
   };
@@ -42,14 +45,14 @@ export function athlete(user, now = Date.now()) {
 
 /** Поправка силовых ориентиров на возраст. */
 export function ageFactor(age) {
-  if (age < 18) return 0.85;
+  if (age < CHILD) return 0.85;
   for (const [limit, factor] of [[40, 1], [50, 0.93], [60, 0.85], [70, 0.75]]) if (age < limit) return factor;
   return 0.65;
 }
 
 export function levelByExperience(a) {
   const level = a.years < 1 ? 'beginner' : a.years < 5 ? 'intermediate' : 'advanced';
-  return a.minor && level === 'advanced' ? 'intermediate' : level;
+  return a.child && level === 'advanced' ? 'intermediate' : level;
 }
 
 /** Уровень по силе относительно веса тела. null, если максимумы неизвестны. */
@@ -257,14 +260,14 @@ const LEVEL_REASON = {
 /** Сколько дней в неделю советуем, если человек не выбрал сам. */
 export function recommendedDays(a, level) {
   const days = level === 'beginner' ? 3 : 4;
-  return a.age >= 50 || a.minor ? Math.min(days, 3) : days;
+  return a.age >= 50 || a.child ? Math.min(days, 3) : days;
 }
 
 /** Подходит ли программа по уровню и возрасту. */
 export function allowed(program, a, level) {
   const gap = LEVELS.indexOf(level) - LEVELS.indexOf(program.level);
   const has = trait => program.traits.includes(trait);
-  if (a.minor && (has('failure') || has('hard'))) return false;
+  if (a.child && (has('failure') || has('hard'))) return false;
   if (has('masters') && a.age < 40) return false;
   // В кроссфите многие программы написаны сразу для среднего и продвинутого уровня
   return gap === 0 || (program.sport === 'cf' && level === 'advanced' && gap === 1);
@@ -309,7 +312,7 @@ function score(program, a, level, focus, days) {
   rule(-1.5 * gap * (days ? 2 : 1));
   if (!gap) {
     rule(0, `${target} ${target < 5 ? 'дня' : 'дней'} в неделю: `
-      + (days ? 'как ты просишь' : a.age >= 50 || a.minor ? 'хватает времени восстановиться' : 'для твоего уровня это лучше всего'));
+      + (days ? 'как ты просишь' : a.age >= 50 || a.child ? 'хватает времени восстановиться' : 'для твоего уровня это лучше всего'));
   }
 
   // Возраст
@@ -319,7 +322,7 @@ function score(program, a, level, focus, days) {
     if (a.age >= 50) rule(-1.5 * count('hard', 'failure', 'heavy'));
     if (a.age >= 50 && !count('hard', 'failure', 'heavy')) rule(1, 'без самых тяжёлых весов и подходов через силу');
   }
-  if (a.minor && !has('heavy')) rule(1, 'без самых тяжёлых весов, главное техника');
+  if (a.child && !has('heavy')) rule(1, 'без самых тяжёлых весов, главное техника');
 
   // Вес тела
   if (a.heavy && program.sport === 'cf') {

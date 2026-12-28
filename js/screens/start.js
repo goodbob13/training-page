@@ -1,5 +1,5 @@
 // Пара слов о человеке, подбор программы и ввод максимумов перед стартом. Первый экран и помощь с выбором лежат в help.js.
-import { BAR, LEVELS, LIMITS, born } from '../domain.js';
+import { BAR, CHILD, LEVELS, LIMITS, born } from '../domain.js';
 import { sportOf } from '../catalog.js';
 import { MONTHS, needsWords } from '../directions.js';
 import { platesWords } from '../plain.js';
@@ -189,7 +189,7 @@ export const setup = {
 
   render({ app, params }) {
     const { coach } = app, program = coach.catalog.get(params.key), lifts = program.maxes, { athlete } = coach, level = athlete && coach.level;
-    const low = athlete && LEVELS.indexOf(level) < LEVELS.indexOf(program.level), minor = athlete?.minor;
+    const low = athlete && LEVELS.indexOf(level) < LEVELS.indexOf(program.level), child = athlete?.child;
     const top = athlete ? liftHeader({ app, params }, lifts, lifts.length ? 'Введи свои максимумы' : 'Максимумы здесь не нужны', esc(program.title))
       : header(`${app.backButton()}<div><h1 tabindex="-1">Твои цифры</h1><p>Один экран, и программа готова.</p></div>`);
     return `${top}
@@ -197,7 +197,7 @@ export const setup = {
       ${athlete ? '' : `${aboutFields(app.draft)}${lifts.length ? '<h2>Максимумы</h2>' : ''}`}
       ${low ? `<p class="note">Судя по твоему опыту и максимумам, твой уровень «${LEVEL_SHORT[level]}», а программа рассчитана на уровень «${LEVEL_SHORT[program.level]}». Начать можно, но с программой попроще результат, скорее всего, придёт быстрее.</p>` : ''}
       ${program.sport === 'hm' ? homeSetup(lifts, () => liftFields({ app, params }, lifts)) : lifts.length ? `<p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я посчитаю все веса программы. ${athlete ? 'Не знаешь? Оставь как есть: я прикинул его по анкете и уточню по твоим отчётам.'
-    : 'Можно ввести любой подход: 100 кг на 5 раз я сам пересчитаю в максимум. Не знаешь? Оставь пустым: прикину сам и уточню по твоим отчётам.'}${minor ? ' Тебе нет 18: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.' : ''}</p>
+    : 'Можно ввести любой подход: 100 кг на 5 раз я сам пересчитаю в максимум. Не знаешь? Оставь пустым: прикину сам и уточню по твоим отчётам.'}${child ? ` Тебе нет ${CHILD}: не проверяй, сколько поднимешь один раз. Лучше введи вес, который чисто поднимаешь 3–8 раз.` : ''}</p>
         ${liftFields({ app, params }, lifts)}` : '<p>Вводить ничего не нужно. Вес подберёшь на тренировке: такой, чтобы в конце подхода оставались силы ещё на пару повторов. Я запомню его и подскажу, когда прибавить.</p>'}
       ${button('start', '', 'Начать программу', { cls: 'go' })}${athlete ? '' : CAREFUL}</div></section></main>`;
   },
@@ -213,9 +213,9 @@ export const setup = {
       if (wrong) return app.toast(wrong);
       if (fresh && !saveAbout(app)) return;
       commitLifts(context);
-      // Прежде подбор сам прятал такие программы от подростков. Теперь программу выбирают раньше, чем называют возраст
-      if (fresh && coach.athlete.minor && program.traits.some(x => x === 'failure' || x === 'hard')
-        && !await app.ask('Это тяжёлая программа', 'В ней есть подходы до отказа или очень много работы. До 18 лет лучше взять программу легче.', 'Всё равно начать', 'Выбрать другую')) {
+      // Прежде подбор сам прятал такие программы от детей. Теперь программу выбирают раньше, чем называют возраст
+      if (fresh && coach.athlete.child && program.traits.some(x => x === 'failure' || x === 'hard')
+        && !await app.ask('Это тяжёлая программа', `В ней есть подходы до отказа или очень много работы. До ${CHILD} лет лучше взять программу легче.`, 'Всё равно начать', 'Выбрать другую')) {
         coach.saveWishes({ sport: program.sport, focus: null, days: null });
         return app.open('today');
       }

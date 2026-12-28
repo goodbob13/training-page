@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ACTIVITY, emptyFood, foodNorm } from '../js/food.js';
+import { born } from '../js/domain.js';
+import { ACTIVITY, emptyFood, foodNorm, tooYoung } from '../js/food.js';
 import { AVOID, FOODS, another, buildDay, dishes, mealCount, options, pickDay, shortage, splitNorm } from '../js/menu.js';
 import { check, dayOf, forecast, record, smooth, suspicious, targetFault, timeOf } from '../js/weight.js';
 import { DIETS, GROUPS, REFUSED } from '../js/diets.js';
@@ -35,7 +36,7 @@ test('пока данных мало, норму не трогаем', () => {
   assert.equal(check(man, food, scale(88, 0, 24), 24).kind, 'change');
   assert.equal(check(woman, { ...food, height: 168 }, scale(62, 0, 24), 24).kind, 'wait'); // цикл держит воду, ждём дольше
   assert.equal(check(man, { ...food, careful: true }, scale(88, 0), 28), null);
-  assert.equal(check({ ...man, age: 16 }, food, scale(88, 0), 28), null);
+  assert.equal(check({ ...man, age: 12 }, food, scale(88, 0), 28), null);
 });
 
 test('поправки никогда не уводят норму ниже безопасной границы', () => {
@@ -167,6 +168,57 @@ test('сушка с перерывами: шесть недель дефицит
   assert.equal(at(42).pause.end, 48);
   assert.equal(check(man, food, scale(88, -0.5, 45), 45).kind, 'pause');
   assert.equal(check(man, food, scale(88, -0.5, 50), 50).kind, 'wait');
+});
+
+test('подросток: сушки и строгих диет нет, меню собирается, ниже нормы возраста не уходим', async () => {
+  const strict = Object.keys(DIETS).filter(key => tooYoung(key, 15)), open = Object.keys(DIETS).filter(key => !strict.includes(key));
+  assert.deepEqual(open.sort(), ['dash', 'japan', 'med', 'north']);
+  assert.ok(Object.keys(DIETS).every(key => !tooYoung(key, 18)));
+  for (const sex of ['male', 'female']) for (const age of [13, 15, 17]) {
+    const { coach, clock } = newCoach({ sex, weight: 58, birth: 2026 - age }), { diet } = coach;
+    assert.ok(!diet.watches);
+    diet.turn(true);
+    assert.ok(diet.on && diet.watches && !diet.overdue);
+    for (const goal of ['keep', 'gain']) for (const key of [null, ...open]) {
+      diet.set({ goal });
+      if (key) assert.equal(diet.refusal(key), null);
+      diet.follow(key);
+      for (let turn = 0; turn < 5; turn++, diet.shuffle()) {
+        const { total, goal: day } = diet.meals;
+        assert.ok(Math.abs(total.kcal / day.kcal - 1) < 0.05 && !shortage(total, day).protein, `${sex} ${age} ${goal} ${key}: ${total.kcal} из ${day.kcal}`);
+      }
+    }
+    diet.follow(null);
+    diet.set({ goal: 'keep', split: true });
+    assert.ok(diet.split.rest.kcal >= diet.norm.kcal * 0.89);
+    for (const key of strict) {
+      assert.equal(diet.refusal(key), 'age');
+      diet.follow(key);
+      assert.equal(diet.food.diet, null, key);
+    }
+    diet.set({ goal: 'cut' });
+    assert.equal(diet.food.goal, 'keep');
+    // Растёт: норму не снижаем. Худеет: предлагаем прибавить
+    const { kcal } = diet.norm;
+    for (let i = 0; i < 9; i++) { diet.weigh(58 + i * 0.4); clock.now += 4 * 864e5; }
+    assert.equal(diet.check.kind, 'grow');
+    diet.answer(true);
+    assert.equal(diet.norm.kcal, kcal);
+    diet.turn(true);
+    for (let i = 0; i < 9; i++) { diet.weigh(61 - i * 0.4); clock.now += 4 * 864e5; }
+    assert.ok(diet.check.kind === 'change' && diet.check.step > 0);
+    diet.answer(true);
+    assert.ok(diet.norm.kcal > kcal);
+  }
+});
+
+test('взрослому на сушке поправили возраст на 15 лет: сушка и кето пропадают', () => {
+  const { coach } = newCoach({ weight: 70 }), { diet } = coach;
+  diet.turn(true);
+  diet.set({ height: 175, goal: 'cut', target: 60 });
+  diet.follow('keto');
+  coach.saveUser(born(15, coach.now()));
+  assert.deepEqual([diet.food.goal, diet.food.diet, diet.food.target, diet.norm.kcal, diet.fault, diet.forecast], ['keep', null, null, 2900, null, null]);
 });
 
 test('всё, что названо в блюде, в нём есть, а диеты знают только настоящие продукты', () => {

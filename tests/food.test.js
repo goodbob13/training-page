@@ -64,8 +64,21 @@ test('норма не опускается ниже безопасной гра�
     }
 });
 
-test('подросткам и в особых случаях дефицит не считаем', () => {
-  for (const sex of ['male', 'female']) for (let age = 5; age < 18; age++) {
+test('с 13 до 18 лет: средняя норма возраста, набор мягкий, сушки нет', () => {
+  for (const sex of ['male', 'female']) for (let age = 13; age < 18; age++) for (const level of ['beginner', 'intermediate', 'advanced']) {
+    const at = extra => foodNorm({ sex, age, weight: 60, level }, set(extra)), keep = at({}), gain = at({ goal: 'gain' }), name = `${sex} ${age} ${level}`;
+    assert.equal(keep.kcal, { male: { 13: 2500, 14: 2500 }, female: { 13: 2300, 14: 2300 } }[sex][age] ?? { male: 2900, female: 2500 }[sex], name);
+    assert.ok(gain.kcal > keep.kcal && gain.kcal <= keep.kcal * 1.1 + 5, name);
+    assert.deepEqual(at({ goal: 'cut', target: 50, by: 90 }), keep, name);
+    for (const adjust of [-600, -150]) assert.equal(at({ adjust }).kcal, keep.kcal, name);
+    assert.equal(at({ adjust: 150 }).kcal, keep.kcal + 150);
+    for (const norm of [keep, gain]) assert.ok(Math.abs(energy(norm) - norm.kcal) <= 35, name);
+  }
+  assert.deepEqual(foodNorm({ ...man, age: 15 }, set({ goal: 'gain', careful: true })), { kind: 'careful' });
+});
+
+test('до 13 лет и в особых случаях целей нет', () => {
+  for (const sex of ['male', 'female']) for (let age = 5; age < 13; age++) {
     const answers = Object.keys(GOALS).map(goal => foodNorm({ sex, age, weight: 60, level: 'beginner' }, set({ goal })));
     assert.ok(answers.every(x => x.kind === 'young' && x.kcal === answers[0].kcal && x.kcal >= 1800), `${sex} ${age}`);
   }

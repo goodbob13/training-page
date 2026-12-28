@@ -1,6 +1,7 @@
 // Справочник по питанию: список подкатегорий, подкатегория, карточка. И личная норма для вкладки «Питание».
 import { foods } from '../base.js';
-import { ACTIVITY, ADULT, GOALS, GOAL_NOTES, PROOF, TOPICS, shares } from '../food.js';
+import { ACTIVITY, ADULT, GOALS, GOAL_NOTES, PROOF, TOPICS, shares, tooYoung } from '../food.js';
+import { dietByCard } from '../diets.js';
 import { button, esc, header, linkify, num } from '../ui.js';
 import { ageOf } from './cardio.js';
 import { chooseDiet, dietAction } from './eat.js';
@@ -50,13 +51,13 @@ export const food = {
   ready: () => foods.load(),
 
   render({ app, params }) {
-    const x = foods.get(params.id), age = ageOf(app.coach), young = x.adult && age !== null && age < ADULT;
+    const x = foods.get(params.id), age = ageOf(app.coach), young = x.adult && age !== null && age < ADULT, strict = young && dietByCard(x.id).map(key => tooYoung(key, age)).find(Boolean);
     const icons = [...new Set(x.parts.flatMap(part => [...part.tone === 'no' ? [] : part.foods ?? [], ...(part.day ?? []).map(meal => [meal.art])].map(([art]) => art)).filter(plain))];
     const [blocks, notes] = [x.parts.filter(part => part.h || !part.note), x.parts.filter(part => part.note)];
     let soft = false;
     const band = html => `<section class="band${(soft = !soft) ? ' soft' : ''}"><div class="in">${html}</div></section>`;
     return `${header(`${app.backButton()}<div><h1 tabindex="-1">${title(x)}</h1><p>${esc(x.lead)}</p></div>`)}<main class="food-card" data-art="${icons.join(' ')}">
-      <section class="band"><div class="in">${young ? `<div class="note warn"><p><b>Тебе ещё нет 18.</b> ${x.topic === 'sportpit' ? 'Добавки тебе не нужны: сначала обычная еда, а любую банку обсуди с врачом и родителями.' : 'Диеты с дефицитом калорий сейчас не для тебя: они мешают росту. Почитай для интереса, но не пробуй.'}</p><p>${button('food', SAFETY, 'Почему и что делать вместо этого', { cls: 'plain' })}</p></div>` : ''}
+      <section class="band"><div class="in">${young ? `<div class="note warn"><p><b>Тебе ещё нет 18.</b> ${x.topic === 'sportpit' ? 'Добавки тебе не нужны: сначала обычная еда, а любую банку обсуди с врачом и родителями.' : strict || 'Диеты с дефицитом калорий сейчас не для тебя: они мешают росту. Почитай для интереса, но не пробуй.'}</p><p>${button('food', SAFETY, 'Почему и что делать вместо этого', { cls: 'plain' })}</p></div>` : ''}
         <div class="show food-top"><div class="stage">${picture(x.art)}</div><div class="side">
           ${proof(x)}${x.facts ? `<dl class="four">${x.facts.map(([value, name]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}${x.macros ? macroBar(x.macros) : ''}</div></div></div></section>
       ${!young && dietAction(app.coach.diet, x.id) ? band(dietAction(app.coach.diet, x.id)) : ''}
@@ -96,15 +97,28 @@ const ADVICE = {
   cut: 'Цель: 0,5–1% веса в неделю. Уходит быстрее или нет сил на тренировках? Прибавь 150 ккал.',
 };
 
+/** Предупреждение до 18 лет: стоит на экранах нормы и диет всё время. */
+export const teenNote = () => `<div class="note warn"><p><b>Тебе ещё нет 18.</b> Сначала обсуди питание с родителями и врачом. Сушки и цели похудеть здесь нет: нехватка еды мешает росту и повышает риск расстройств питания.</p>
+  <p>${button('food', SAFETY, 'Кому диеты не подходят', { cls: 'plain' })}</p></div>`;
+const TEEN_ADVICE = {
+  gain: 'Небольшой избыток, чтобы росли мышцы. Набирай обычной едой, без гейнеров, и не торопись.',
+  keep: 'Столько в среднем нужно, чтобы расти, учиться и тренироваться.',
+};
+
 export function normResult({ diet }) {
   const { norm } = diet;
   if (norm.kind === 'careful') return '<p class="note">Здесь формулы не подходят, поэтому цифр не будет. Сколько и чего есть, реши вместе с врачом. В справочнике есть спокойные советы без подсчёта: метод тарелки и питание по возрасту.</p>';
   if (norm.kind === 'empty') return '<p>Впиши рост, и здесь появятся цифры.</p>';
   if (norm.kind === 'thin') return '<p class="note">Твой вес уже ниже нормы для роста, поэтому сушку не считаю: она навредит. Выбери поддержание или набор. Если вес уходит сам, покажись врачу.</p>';
   if (norm.kind === 'young') {
-    return `<div class="note"><p><b>В среднем в твоём возрасте</b></p>${numbers(norm)}<p>Это средняя цифра из норм питания, а не цель: у тебя может быть больше или меньше, особенно если много спорта. До 18 лет считать калории и худеть диетами не нужно. Ешь досыта обычную еду.</p></div>`;
+    return `<div class="note"><p><b>В среднем в твоём возрасте</b></p>${numbers(norm)}<p>Это средняя цифра из норм питания, а не цель: у тебя может быть больше или меньше, особенно если много спорта. В твоём возрасте считать калории и худеть диетами не нужно. Ешь досыта обычную еду.</p></div>`;
   }
   const { food } = diet;
+  if (norm.teen) {
+    return `<div class="note">${numbers(norm)}<p>${TEEN_ADVICE[food.goal]}</p>${goalText(diet)}${splitTable(diet)}
+      <div class="row">${button('go', 'menu', 'Еда на сегодня', { cls: 'main' })}${button('go', 'progress', 'Записать вес')}</div>
+      <p class="mut">Это средняя норма для твоего возраста${food.adjust > 0 ? `, по весам прибавлено ${food.adjust} ккал` : ''}. Кто выше ростом или много тренируется, тому нужно больше: голоден, значит, ешь ещё. Ниже средней нормы не опущу. Взвешиваться не обязательно, раз в неделю хватит: если вес падает, предложу прибавить еды.</p></div>`;
+  }
   return `<div class="note">${numbers(norm)}${goalText(diet) || `<p>${ADVICE[food.goal]}</p>`}${splitTable(diet)}
     <div class="row">${button('go', 'menu', 'Еда на сегодня', { cls: 'main' })}${button('go', 'progress', 'Записать вес')}</div>
     <p class="mut">За день у тебя уходит около ${norm.keep} ккал${food.adjust ? `: формула поправлена по весам на ${Math.abs(food.adjust)} ккал` : ', это пока по формуле'}. Она может ошибаться на 10% и больше, поэтому раз в неделю записывай вес: через две-три недели проверю цифру и предложу поправку.${food.goal === 'cut' ? ` Меньше ${norm.rest} ккал не предложу: столько тело тратит, даже если весь день лежать.` : ''}</p></div>`;
@@ -113,11 +127,14 @@ export function normResult({ diet }) {
 /** Настройки нормы: рост, цель, активность и ответ. */
 export function normSection(coach) {
   const { food } = coach.diet;
-  const adult = coach.athlete.age >= ADULT;
+  const { teen } = coach.diet, adult = coach.athlete.age >= ADULT;
+  const pick = Object.entries(GOALS).filter(([key]) => adult || key !== 'cut');
+  const goals = `<h3>Цель</h3><div class="${adult ? 'three' : 'pair'}" role="group" aria-label="Цель">${pick.map(([key, name]) => button('goal', key, `${name}<small>${GOAL_NOTES[key]}</small>`, { pressed: key === food.goal })).join('')}</div>`;
+  const wishes = food.careful ? '' : `${goalFields(coach.diet)}${splitSwitch(coach.diet)}`;
+  const special = `<div class="check">${button('careful', '', '<span>Особый случай</span><small>беременность, кормление, болезнь или было расстройство питания</small>', { pressed: food.careful })}</div>`;
   return `${adult ? `<div class="fields"><label>Рост, см<input data-field="height" inputmode="numeric" autocomplete="off" value="${food.height ?? ''}"></label></div>
-      <h3>Цель</h3><div class="three" role="group" aria-label="Цель">${Object.entries(GOALS).map(([key, name]) => button('goal', key, `${name}<small>${GOAL_NOTES[key]}</small>`, { pressed: key === food.goal })).join('')}</div>
+      ${goals}
       <h3>Активность</h3><div class="pair" role="group" aria-label="Активность">${Object.entries(ACTIVITY).map(([key, [, name, note]]) => button('activity', key, `${name}<small>${note}</small>`, { pressed: key === food.activity })).join('')}</div>
-      ${food.careful ? '' : `${goalFields(coach.diet)}${splitSwitch(coach.diet)}`}
-      <div class="check">${button('careful', '', '<span>Особый случай</span><small>беременность, кормление, болезнь или было расстройство питания</small>', { pressed: food.careful })}</div>` : ''}
+      ${wishes}${special}` : teen ? `${teenNote()}${goals}${wishes}${special}` : ''}
     <div id="norm">${normResult(coach)}</div><div>${button('foodOff', '', 'Выключить расчёт')}</div>`;
 }

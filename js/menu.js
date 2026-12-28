@@ -140,8 +140,8 @@ export function buildDay(goal, picks, avoid = [], diet = null) {
   for (const x of loose) if (!['banana', 'egg'].includes(x.food)) x.high *= Math.min(1.7, Math.max(1, usual * 1.15)); // большому едоку и порции большие
   const miss = () => {
     const now = facts(all), part = key => (now[key] - goal[key]) / Math.max(goal[key], key === 'carbs' ? goal.kcal * 0.04 : 1); // на кето углеводов мало, и пара граммов не должна решать всё
-    // Белок ниже цели хуже, чем выше. Калории важнее всего
-    return 30 * part('kcal') ** 2 + (part('protein') < 0 ? 12 : 3) * part('protein') ** 2 + 4 * part('fat') ** 2 + 4 * part('carbs') ** 2
+    // Белок ниже цели хуже, чем выше. Калории важнее всего. У подростков норма белка это нижняя граница: ради неё калории не урезаем
+    return 30 * part('kcal') ** 2 + (part('protein') < 0 ? 12 : goal.teen ? 0.3 : 3) * part('protein') ** 2 + 4 * part('fat') ** 2 + 4 * part('carbs') ** 2
       + 0.08 * loose.reduce((total, x) => total + ((x.amount - x.base * usual) / (x.high - x.low)) ** 2, 0);
   };
   let best = miss();

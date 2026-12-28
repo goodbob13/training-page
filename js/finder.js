@@ -1,7 +1,7 @@
 // Умный поиск программ. Запрос живыми словами превращается в условия («Грудь», «3 дня в неделю», «Кирилл Сарычев»),
 // а каждая программа получает по ним оценку. Экрана здесь нет, он в js/screens/find.js.
 import { authorsOf, contents } from './catalog.js';
-import { FIRST_CHOICE, LEVELS, allowed } from './domain.js';
+import { CHILD, FIRST_CHOICE, LEVELS, allowed } from './domain.js';
 import { ABSENT, METHODS, NOISE, TERMS } from './lexicon.js';
 import { SMALL, switchLayout, words } from './search.js';
 import { CLOSE, alike, sameWord, sound } from './speech.js';
@@ -84,7 +84,7 @@ const TESTS = {
     : TITLED[key].test(d.p.title + d.p.goal) ? 0.8 : [...d.moves.keys()].some(name => LIFTS[key].test(name)) ? 0.4 : 0,
   split: (d, key) => SPLITS[key].test(`${d.p.kind} ${d.p.title}`) || (key === 'full' && /всего тела/i.test(d.p.about)) || (key === 'halves' && d.sport === 'hm' && /верх и низ/i.test(d.p.about)) ? 1 : 0,
   who: (d, key) => key === 'men' ? 1 : key === 'women' ? (d.p.focus === 'glutes' ? 1 : 0.7)
-    : d.p.traits.includes('masters') ? +(key === 'older') : hard(d) || (key === 'teen' && d.p.level === 'advanced') ? 0.2 : key === 'older' && d.p.dpw > 4 ? 0.5 : 0.7,
+    : d.p.traits.includes('masters') ? +(key === 'older') : key === 'teen' ? 1 : hard(d) || (key === 'child' && d.p.level === 'advanced') ? 0.2 : key === 'older' && d.p.dpw > 4 ? 0.5 : 0.7,
   time: d => middle(d.p) <= 45 && d.p.minutes.at(-1) <= 55 ? 1 - Math.max(0, d.p.dpw - 3) * 0.05 : 0.3,
   gear: (d, key, all, { gear }) => {
     if (key === 'barbell') return /штанга/i.test(d.p.title) ? 1 : d.gear.some(x => x.includes('штанга')) ? 0.7 : 0;
@@ -182,6 +182,9 @@ function unitOf(word) {
   return unit;
 }
 
+/** После этих слов годы значат возраст, а не стаж. */
+const OWN_AGE = /(^| )(мне|ребенку|ребенок)$/;
+
 /** Условие из числа с единицей. limit: «до», «от» или ничего. */
 function measure(unit, low, high, limit, context) {
   const make = (kind, label, range) => ({ kind, key: label, label, range: limit === 'до' ? [0, range[1]] : limit === 'от' ? [range[0], Infinity] : range });
@@ -194,9 +197,11 @@ function measure(unit, low, high, limit, context) {
   if (unit === 'minutes' || unit === 'hours') return make('minutes', text('minutes'), [low * 0.7, high * 1.12]);
   if (unit === 'years') {
     const stage = /стаж|опыт|занима|трениру|качаюсь|хожу/.test(context);
+    const aged = key => ({ ...term('who', key), label: plural(low, 'год', 'года', 'лет') });
+    if (OWN_AGE.test(context) && low < 18) return aged(low < CHILD ? 'child' : 'teen');
+    if (limit === 'до' && low === CHILD && !stage) return term('who', 'child');
     if (low < 14 || stage) { const level = low < 1 ? 'beginner' : low < 5 ? 'intermediate' : 'advanced'; return term('level', low === 1 && limit === 'до' ? 'beginner' : level); }
-    if (low >= 40) return { ...term('who', 'older'), label: plural(low, 'год', 'года', 'лет') };
-    return low < 18 ? { ...term('who', 'teen'), label: plural(low, 'год', 'года', 'лет') } : { skip: true };
+    return low >= 40 ? aged('older') : low < 18 ? aged('teen') : { skip: true };
   }
   return { skip: true };
 }
@@ -358,7 +363,7 @@ export class Finder {
       if (unit && /(^| )(менее|меньше|более|больше)$/.test(before) && !/^не |(^| )не /.test(before)) low = high += limit === 'до' ? -1 : 1; // «меньше 4» это до 3
       if (limit) for (let k = rest.length - 1; k >= 0 && rest[k] && /^(до|от|не|более|больше|менее|меньше|максимум|макс|минимум)$/.test(rest[k].text); k--) lead.push(...rest.splice(k, 1));
       if (!unit && low >= 40 && low < 90 && (/(^| )(за|после|старше)$/.test(before) || new RegExp(`${low}\\s*\\+`).test(whole))) { push({ ...term('who', 'older'), label: `После ${low} лет` }, start, i); continue; }
-      if (unit) push(measure(unit, low, high, limit, /(^| )мне$/.test(before) ? '' : lately(3)), start, at);
+      if (unit) push(measure(unit, low, high, limit, OWN_AGE.test(before) ? before.split(' ').at(-1) : lately(3)), start, at);
       else if (tokens.length > 1 && low >= 2 && low <= 6 && i === tokens.length - 1) push(measure('days', low, high, limit, whole), start, at - 1); // «грудь 3»: единицу ещё не дописали
       else rest.push(tokens[i]);
     }

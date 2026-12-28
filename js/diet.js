@@ -1,5 +1,5 @@
 // Питание человека: соединяет норму, вес и меню с дневником. Об экране ничего не знает.
-import { ADULT, emptyFood, foodNorm } from './food.js';
+import { ADULT, emptyFood, foodNorm, isTeen, suited, tooYoung } from './food.js';
 import { DIETS, dietOf } from './diets.js';
 import { AVOID, another, buildDay, mealChoices, mealCount, pickDay, possible, splitNorm } from './menu.js';
 import { byWeeks, check, dayOf, forecast, reached, record, smooth, targetFault, together, trendWeight } from './weight.js';
@@ -19,14 +19,15 @@ export class Diet {
   show(on) { this.#state.prefs.foodTab = on; this.coach.store.save(); }
 
   /** Настройки нормы или null, если расчёт выключен. */
-  get food() { return this.shown && this.#state.food ? { ...emptyFood(), ...this.#state.food } : null; }
+  get food() { return this.shown && this.#state.food ? suited({ ...emptyFood(), ...this.#state.food }, this.coach.athlete?.age ?? ADULT) : null; }
   /** Человек со сглаженным весом: норма не прыгает от воды и ужина. */
   get person() {
     const { athlete, level } = this.coach;
     return athlete && { ...athlete, level, weight: trendWeight(this.weights) ?? athlete.weight };
   }
-  /** Следить за весом предлагаем только взрослым и не в особом случае. */
-  get watches() { return !!this.person && this.person.age >= ADULT && !this.#state.food?.careful; }
+  get teen() { return !!this.person && isTeen(this.person.age); }
+  /** Следить за весом предлагаем взрослым, а с 13 лет только тем, кто сам включил норму. В особом случае никому. */
+  get watches() { return !!this.person && (this.person.age >= ADULT || (this.teen && !!this.food)) && !this.#state.food?.careful; }
 
   get norm() { return this.food && this.person && foodNorm(this.person, this.food, this.today); }
   get on() { return this.norm?.kind === 'norm'; }
@@ -44,11 +45,14 @@ export class Diet {
     if ((changed('target') || changed('by')) && Math.abs(this.norm?.kcal - before) >= NOTICED) this.#save({ ...next, since: this.today }); // ест теперь иначе: наблюдаем заново
   }
 
-  /** Почему эту диету сейчас не включить: goal, avoid или null. */
+  /** Почему эту диету сейчас не включить: age, goal, avoid или null. */
   refusal(key) {
+    if (this.tooYoung(key)) return 'age';
     if (DIETS[key]?.goal && DIETS[key].goal !== this.food.goal) return 'goal';
     return possible(this.food.avoid, key) ? null : 'avoid';
   }
+
+  tooYoung(key) { return tooYoung(key, this.person.age); }
 
   /** Меняет диету. Кето в начале и в конце двигает вес водой, поэтому после него наблюдаем заново. */
   follow(key) {
@@ -75,8 +79,8 @@ export class Diet {
     this.coach.store.save();
   }
 
-  /** Давно не взвешивался, а норма этого ждёт. */
-  get overdue() { return this.on && this.watches && this.today - (this.weights.at(-1)?.[0] ?? 0) >= REMIND; }
+  /** Давно не взвешивался, а норма этого ждёт. Подростков не торопим. */
+  get overdue() { return this.on && this.watches && !this.teen && this.today - (this.weights.at(-1)?.[0] ?? 0) >= REMIND; }
 
   // ---------- Сверка и цель ----------
   get check() { return this.on ? check(this.person, this.food, this.weights, this.today) : null; }
