@@ -21,7 +21,10 @@
     note.after(again);
   };
   setTimeout(explain, SLOW);
-  document.querySelector('script[type=module]').addEventListener('error', explain);
+  document.querySelector('script[type=module]').addEventListener('error', () => {
+    document.querySelector('.roll')?.remove(); // ждать больше нечего
+    explain();
+  });
 
   // Копия приложения на телефоне, см. sw.js. Ставим после загрузки, чтобы не отнимать у неё связь. На localhost не нужна:
   // она показывала бы прошлую версию файлов

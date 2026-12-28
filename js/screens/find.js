@@ -45,7 +45,7 @@ const examples = () => EXAMPLES.map(([title, list]) => `<div class="facet"><h3>$
 export function findResults({ app, params }) {
   if (!view.open) return '';
   if (!view.query.trim()) return `<p>Пиши как удобно: цель, мышцы, тренер, спортсмен, сколько дней и какой опыт. Ошибки не помешают.</p>${examples()}`;
-  if (!finder) return failed ? `<p class="note">Не все программы загрузились. Проверь связь.</p><div>${button('findRetry', '', 'Попробовать ещё раз')}</div>` : '<p role="status">Загружаю программы…</p>';
+  if (!finder) return failed ? `<p class="note">Не все программы загрузились. Проверь связь.</p><div>${button('findRetry', '', 'Попробовать ещё раз')}</div>` : '<p role="status"><i class="mini" aria-hidden="true"></i> Загружаю программы…</p>';
   const { coach } = app, { user, wishes } = coach.state;
   const found = finder.search(view.query, { level: user && coach.level, athlete: user && coach.athlete, sport: params.sport, gear: wishes.home?.gear });
   const { wants, full, near } = found, shown = view.all ? full : full.slice(0, SHOWN), hidden = full.length - shown.length;
