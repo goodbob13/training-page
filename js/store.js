@@ -20,6 +20,7 @@ export const emptyState = () => ({
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true },
+  erased: 0,        // когда дневник удалили: более старые тренировки с других устройств не возвращаем
   food: null,       // личная норма питания {height, activity, goal, careful}; null: выключена
 });
 
@@ -89,7 +90,7 @@ export class Store {
   #timer = 0;
   #busy = null;
   #swept = false;
-  #erased = false;      // дневник стёрли: не подмешивать облачную копию
+  #erased = false;      // дневник стёрли, а облако об этом ещё не знает: не подмешивать его копию
 
   /** owner отделяет дневники разных аккаунтов Telegram на одном телефоне. */
   constructor({ local, cloud = null, owner = '' }) {
@@ -105,6 +106,7 @@ export class Store {
         this.state = revive(saved.state);
         this.#rev = saved.rev;
         this.#synced = saved.synced;
+        this.#erased = !!saved.erased;
       }
     } catch { /* повреждённую запись заменит облако или чистый дневник */ }
     await this.pull();
@@ -125,11 +127,13 @@ export class Store {
     if (this.cloud && this.#rev > this.#synced) { clearTimeout(this.#timer); return this.push(); }
   }
 
+  /** Стирает всё. true, если и в облаке ничего не осталось. Иначе облако дочистим, когда оно ответит. */
   async erase() {
-    this.state = emptyState();
+    this.state = { ...emptyState(), erased: Date.now() };
     this.#erased = true;
     this.save();
     await this.flush();
+    return !this.#erased || !this.cloud;
   }
 
   /** Забирает из облака дневник, если он новее. */
@@ -170,7 +174,12 @@ export class Store {
       return this.#setStatus('saved');
     }
     if (meta && meta.rev !== this.#synced && !this.#erased) { // пока мы писали здесь, дневник изменили на другом устройстве
-      this.#merge((await this.#read(meta)).log);
+      const theirs = await this.#read(meta);
+      if (theirs.erased > this.state.erased) { // там всё удалили: удаление главнее старых записей
+        await this.#adopt(meta);
+        return this.#setStatus('saved');
+      }
+      this.#merge(theirs.log);
     }
     const rev = this.#rev;
     let parts = pack(this.state).map(split);
@@ -230,12 +239,12 @@ export class Store {
   /** Тренировки с двух устройств складываем, остальное берём из более новой версии. */
   #merge(log) {
     const known = new Set(this.state.log.map(x => x.id));
-    this.state.log = [...this.state.log, ...log.filter(x => !known.has(x.id))].sort((a, b) => a.id - b.id);
+    this.state.log = [...this.state.log, ...log.filter(x => !known.has(x.id) && x.id > this.state.erased)].sort((a, b) => a.id - b.id);
   }
 
   #saveLocal() {
     try {
-      this.local?.setItem(this.key, JSON.stringify({ rev: this.#rev, synced: this.#synced, state: this.state }));
+      this.local?.setItem(this.key, JSON.stringify({ rev: this.#rev, synced: this.#synced, erased: this.#erased, state: this.state }));
     } catch (error) { console.warn(error); }
   }
 
