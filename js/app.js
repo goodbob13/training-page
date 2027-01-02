@@ -317,7 +317,8 @@ class App {
     document.addEventListener('click', event => {
       const target = event.target.closest('[data-do]'), link = event.target.closest('a[href^=http]');
       if (link) { event.preventDefault(); return telegram.openLink(link.href); }
-      if (!target || (view.contains(target) && !this.#live)) return;
+      const ready = target?.matches('.me') ? this.#route?.name !== 'profile' : !view.contains(target) || this.#live; // значок профиля, как и вкладки внизу, загрузки не ждёт
+      if (!target || !ready) return;
       const field = document.activeElement;
       if (field?.matches?.('input') && field !== target) field.blur(); // сначала сохраняем набранное
       this.#run(target.dataset.do, target.dataset.v);
