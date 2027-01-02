@@ -573,3 +573,27 @@ function circuitChoices(program, item) {
   }).filter(x => x.lines.length && !x.doubled) })).filter(x => x.options.length) : [];
   return { item, lock: null, why: '', role: 'Комплекс держится на времени и тяжести. Меняем движение так, чтобы работа шла столько же.', moves, options: [] };
 }
+
+// ---------- Для «Что-то беспокоит»: выбор делает js/joints.js, а годится ли он в это место, решают правила отсюда ----------
+/** Запрет программы для этого места: test, main, skill или null. */
+export const lockAt = (program, item) => lockOf(program, item, program.sport === 'hm' ? { id: '', area: '' } : moveOf(item.name))?.lock ?? null;
+
+/** Название упражнения x из «Базы», под которым его понимает подстановка, или null, если в этой программе оно невозможно. */
+export const planName = (program, x) => program.sport === 'hm' ? x.plan.find(name => program.shelf.moves[name]) ?? null : MOVES[x.id] ? nameIn(program.sport, MOVES[x.id]) : null;
+
+/** Почему упражнение name не встанет на место item, или null. */
+export function misfit(program, day, item, name) {
+  if (program.sport === 'hm') return day.items.some(other => other !== item && other.name === name) ? 'уже стоит в этом дне' : null;
+  const x = moveOf(item.name), y = moveOf(name);
+  return !y ? 'неизвестное упражнение' : x ? conflict(program, day, item, x, y, y.id in variantsOf(program, item)) : null;
+}
+
+/** Замена движения в комплексе: {from, to} или null, если само не выйдет. move: ключ из CIRCUIT или домашнее название, into так же. */
+export function circuitSwap(program, item, move, into) {
+  if (program.sport !== 'hm') {
+    const option = circuitChoices(program, item).moves.find(x => x.from === MOVE + move)?.options.find(x => x.id === MOVE + into);
+    return option ? { from: MOVE + move, to: option.id } : null;
+  }
+  const { moves } = program.shelf, a = moves[move], b = moves[into], inside = name => item.metcon.work.some(line => line.includes(`{@${name}}`));
+  return a && b && a.unit === b.unit && (a.kind === 'load') === (b.kind === 'load') && inside(move) && !inside(into) ? { from: HOME + move, to: HOME + into } : null;
+}

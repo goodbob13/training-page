@@ -1,6 +1,7 @@
 // Тренер: соединяет правила (domain.js) с дневником (store.js). Об экране ничего не знает.
 import * as d from './domain.js';
 import { sportOf, strengthLifts } from './catalog.js';
+import { Care } from './care.js';
 import { Diet } from './diet.js';
 import { homeFits, homeKey } from './home.js';
 import { recover } from './recover.js';
@@ -38,6 +39,7 @@ export class Coach {
     this.catalog = catalog;
     this.#clock = clock;
     this.diet = new Diet(this);
+    this.care = new Care(this);
   }
 
   now() { return this.#event?.at ?? this.#clock(); }

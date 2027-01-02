@@ -524,6 +524,37 @@ main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(-
 .tag.bad { border-color: var(--red); color: var(--red); font-weight: 600; }
 .tiled .card b::first-letter { text-transform: uppercase; }
 
+/* ---------- «Что-то беспокоит» ---------- */
+.spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
+.spot, header .spot { display: grid; gap: 6px; padding: 6px 6px 10px; border-width: 2px; border-radius: 16px; text-align: center; overflow: hidden; }
+.spot svg { display: block; width: 100%; height: auto; border-radius: 10px; background: #0d141e; }
+.spot b { font-weight: 600; }
+.spot .sore { fill: #ff4d5a; opacity: .5; }
+.spot .sore ellipse:first-child { opacity: .35; }
+.spot[aria-pressed=true], header .spot[aria-pressed=true] { background: #ffffff0d; border-color: var(--gold); color: var(--link); }
+.spot[aria-pressed=true] .sore { opacity: 1; }
+.answers.feel small { font-size: 15px; line-height: 1.4; }
+.answers.feel b { font-weight: 600; }
+.swaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 12px; }
+.swap { display: grid; gap: 12px; align-content: space-between; padding: 12px; border-radius: 14px; background: var(--card); }
+.swap .t { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: start; }
+.swap .thumb { width: 92px; height: 92px; }
+.swap small { color: var(--mut); }
+.swap h3 { margin: 2px 0 4px; font-size: 23px; }
+.swap p { font-size: 15px; line-height: 1.45; }
+.swap.off .thumb, .list.out .thumb { opacity: .5; }
+.swap .row button { font-size: 14px; }
+.list.out li { display: flex; gap: 12px; align-items: center; }
+.list.out .thumb { flex: none; width: 56px; height: 56px; }
+.list.out b { font-weight: 600; text-decoration: line-through; text-decoration-color: var(--red); }
+.scale { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 640px; }
+.scale div { display: grid; gap: 4px; align-content: start; padding: 10px; background: var(--card); border-top: 6px solid var(--good); font-size: 14px; line-height: 1.35; }
+.scale .mid { border-color: var(--gold); }
+.scale .bad { border-color: var(--red); }
+.scale b { font: 800 26px/1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
+@media (max-width: 360px) { .scale { grid-template-columns: 1fr; } .scale div { grid-template-columns: 48px 1fr; align-items: center; border-top: 0; border-left: 6px solid var(--good); } }
+.note.care { box-shadow: inset 4px 0 0 var(--gold); }
+
 /* ---------- Замена упражнения ---------- */
 .change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 2px; font-weight: 400; }
 .change small { color: var(--good); }
