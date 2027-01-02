@@ -340,11 +340,39 @@ function lazyProgram(data, names, goal, level, gear, two) {
     key: homeKey(goal, level, gear, two), level, focus: goal, goal: GOAL_TEXTS[goal], gear, dpw, k: [0, 0.04, 0.03][rank], weekCount: WEEKS,
     about: two ? ABOUT_TWO[goal] : ABOUT[goal][rank], after: AFTER[goal], schedule: SCHEDULE[dpw], kind: '', coach: '', own: 1, traits: [], lower: 0,
   };
+  Object.defineProperty(program, 'shelf', { value: data }); // отсюда замены: что ещё подходит к этим снарядам
   let built;
   for (const key of ['title', 'used', 'idle', 'weeks', 'minutes', 'maxes', 'vol', 'cards', 'src']) {
     Object.defineProperty(program, key, { enumerable: true, get: () => (built ??= new Builder(data, names, goal, level, gear, two).build())[key] });
   }
   return program;
+}
+
+// ---------- Замены ----------
+const WITHOUT = rule => rule.split('|').map(part => part.split('&').filter(x => x[0] !== '!').join('&')).join('|'); // «гантелей нет» значит «и так можно»
+
+/** Есть ли у человека снаряд для домашнего упражнения. */
+export const homeFits = ({ shelf, gear }, name) => Object.values(shelf.pool).flat(2).map(parse).some(x => x.name === name && has(WITHOUT(x.rule), gear));
+
+/** Чем заменить домашнее упражнение: то же место в дне, те же снаряды, свой уровень или проще. [{name, about}] */
+export function homePeers({ shelf, gear, level, focus }, name) {
+  const rank = LEVELS.indexOf(level), patterns = Object.values(shelf.pool).filter(x => x.flat().some(entry => parse(entry).name === name)), found = new Map();
+  for (let r = rank; r >= 0; r--) for (const entry of patterns.flatMap(x => x[r])) {
+    const { rule, name: other } = parse(entry), bare = WITHOUT(rule);
+    if (other === name || found.has(other) || !has(bare, gear) || (focus === 'endurance' && shelf.moves[other].light)) continue;
+    const need = uses(bare, gear);
+    found.set(other, { name: other, about: `${r < rank ? 'Движение проще. ' : ''}${need.length ? `Что нужно: ${gearText(need)}` : 'Снаряды не нужны'}` });
+  }
+  return [...found.values()];
+}
+
+/** То же место в домашнем дне, но другое упражнение: повторы зависят от того, чем оно нагружает. */
+export function homeItem({ shelf, level, focus }, item, name) {
+  const move = shelf.moves[name], rank = LEVELS.indexOf(level), old = shelf.moves[item.name];
+  if (!move || !old) return item;
+  const same = move.kind === old.kind && !item.pct, count = same ? item.reps.replace(old.unit, '') : REPS[focus][move.kind][rank];
+  const rir = item.rir ?? 2; // у подтягиваний и отжиманий запас задан долей от максимума, это примерно два повтора
+  return { ...item, name, swapped: item.name, reps: count + move.unit, pct: 0, base: '', kind: '', rir, tip: move.tip, harder: move.up, loaded: move.kind === 'load' || move.kind === 'bal' };
 }
 
 /** Направление «Дома» в том же виде, что бодибилдинг, пауэрлифтинг и кроссфит. */

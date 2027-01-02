@@ -20,7 +20,7 @@ export const warmup = {
   ready: () => exercises.load(),
 
   render({ app, params }) {
-    const { coach } = app, program = coach.catalog.get(params.key), day = program.weeks[params.week].days[params.day], { cycle } = coach.state;
+    const { coach } = app, { cycle } = coach.state, program = coach.catalog.get(params.key), day = cycle?.program === params.key ? coach.dayAt(params.week, params.day) : program.weeks[params.week].days[params.day]; // под замены, если они есть
     const maxes = coach.maxesAtWeek(program, params.week, cycle?.program === params.key ? cycle.week : 0); // те же веса, что в плане этой недели
     const home = program.sport === 'hm', plan = warmupFor(day, shelf, { home, gear: program.gear, maxes, step: coach.step });
     play();

@@ -1,5 +1,6 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
 import { BAR, REP_LIFTS, STRENGTH, isTimed, targetReps, usesMax, workingWeight } from './domain.js';
+import { canSwap } from './swap.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 import { DIRECTIONS } from './directions.js';
 import { plural } from './words.js';
@@ -207,7 +208,7 @@ function miniBar(weight, step) {
 /** Самые тяжёлые подходы со штангой, по одному на упражнение: [{item, weight}]. */
 export function heaviest(items, maxes, step) {
   const top = new Map();
-  for (const item of items) if (usesMax(item) && maxes[item.base] && !(top.get(item.name)?.pct >= item.pct)) top.set(item.name, item);
+  for (const item of items) if (!item.skip && usesMax(item) && maxes[item.base] && !(top.get(item.name)?.pct >= item.pct)) top.set(item.name, item);
   return [...top.values()].slice(0, 8).map(item => ({ item, weight: workingWeight(item, item.sets, maxes, step) }));
 }
 
@@ -243,10 +244,17 @@ export function metconHtml(metcon, maxes, step) {
     + `<ul>${metcon.work.map(w => `<li>${fill(w, maxes, step)}</li>`).join('')}</ul>`;
 }
 
-function row(item, previous, first, maxes, step, coach, pictureOf) {
+/** Кнопка «Заменить» и напоминание, что стояло в программе. Только в сегодняшнем плане. */
+export function swapLine(item, i, coach) {
+  if (!coach || !(item.swapped || canSwap(coach.choices(i)))) return '';
+  const was = !item.swapped || item.metcon ? '' : item.skip ? 'Сегодня пропускаем' : item.swapped === item.name ? 'Сегодня легче обычного' : `Вместо: ${esc(lower(item.swapped))}`;
+  return `<div class="change">${was ? `<small>${was}</small>` : ''}${button('swap', i, item.metcon ? 'Заменить движение' : item.swapped ? 'Изменить' : 'Заменить', { cls: 'plain' })}</div>`;
+}
+
+function row(item, i, previous, first, maxes, step, coach, pictureOf) {
   if (item.metcon) {
     return `<tr><td colspan="4" class="mc"><b>Комплекс${item.metcon.label ? `. ${esc(item.metcon.label)}` : ''}</b>`
-      + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}</td></tr>`;
+      + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}${swapLine(item, i, coach)}</td></tr>`;
   }
   const reps = esc(item.reps), weight = workingWeight(item, item.sets, maxes, step);
   let sets = `${item.sets} × ${reps}`, load;
@@ -276,7 +284,8 @@ function row(item, previous, first, maxes, step, coach, pictureOf) {
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
-  const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}`;
+  const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}${swapLine(item, i, coach)}`;
+  if (item.skip) return `<tr class="skip"><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td colspan="3">не делаем</td></tr>`;
   return `<tr><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td class="s" data-l="Подходы">${sets}</td>`
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${restText(item.rest)}</td></tr>`;
 }
@@ -305,7 +314,7 @@ export function tableHelp(days) {
 /** coach и pictureOf нужны для сегодняшнего дня: тренер помнит прошлые веса и повторы, а картинка показывает упражнение. */
 export function dayTable(day, maxes, step, coach, pictureOf) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
-  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
+  const rows = day.items.map((item, i) => row(item, i, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
   return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас сил</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
