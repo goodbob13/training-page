@@ -519,6 +519,20 @@ tr.skip .name { text-decoration: line-through; }
 .alt .terms button { width: 100%; text-align: center; }
 .alt .now { color: var(--good); }
 
+/* ---------- Веса после тренировки ---------- */
+.dids { display: grid; max-width: 640px; }
+.did { display: grid; grid-template-columns: minmax(0, 1fr) 78px 78px; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.did.heads { padding: 0 0 4px; border: 0; text-align: center; }
+.did.heads + .did { border: 0; }
+.did.whole { grid-template-columns: 1fr; }
+.did h3 { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.did small { display: block; color: var(--mut); line-height: 1.4; }
+.did input { padding: 0 6px; text-align: center; }
+.did.whole input { padding: 0 12px; text-align: left; }
+.did input.kept { color: var(--mut); border-style: dashed; }
+.did input[aria-invalid=true] { border-color: var(--red); }
+.heed { padding-left: 12px; border-left: 3px solid var(--gold); font-size: 15px; line-height: 1.4; max-width: 640px; }
+
 /* ---------- Разряды ---------- */
 .rank h3 { font-size: 28px; }
 .to-rank { display: grid; gap: 6px; max-width: 640px; }

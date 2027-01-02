@@ -143,3 +143,20 @@ test('дома предлагаем только то, на что есть сн
   program.weeks[0].days.forEach((day, d) => day.items.forEach((_, index) => { for (const x of choices(program, { week: 0, day: d, index }).options) { options++; assert.ok(coach.fits(program, x.name), x.name); } }));
   assert.ok(options > 5);
 });
+
+test('вес замены подсказывает прошлая тренировка, даже если запас большой', () => {
+  const key = 'pl_general_int_classic', { item, index, day } = place(key, (x, found) => usesMax(x) && found.options.some(o => o.next.rir === 4 && o.next.loaded)), coach = start(key);
+  Object.assign(coach.current.cycle, { week: 0, day });
+  const x = coach.choices(index).options.find(o => o.next.rir === 4 && o.next.loaded);
+  coach.swap({ from: item.name, to: x.name, once: true });
+  assert.equal(coach.accessoryWeight(coach.current.day.items[index]), null);
+  coach.report({ values: { [index]: { weight: 60, reps: 5 } } });
+  assert.equal(coach.accessoryWeight(x.next), 60);
+});
+
+test('пропущенное и облегчённое упражнение не спрашивает лишнего и не портит подсказку веса', () => {
+  const coach = start(programs.find(p => p.sport === 'bb' && p.level === 'intermediate').key), index = coach.plainDay.items.findIndex(x => !usesMax(x) && x.loaded && !x.kind), { name } = coach.plainDay.items[index];
+  coach.swap([{ from: name, to: name, share: 0.7, once: true }]);
+  coach.report({ values: { [index]: { weight: 30, reps: 10 } } });
+  assert.deepEqual(coach.lastPerformance(name, true), []);
+});
