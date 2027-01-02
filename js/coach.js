@@ -2,8 +2,9 @@
 import * as d from './domain.js';
 import { sportOf, strengthLifts } from './catalog.js';
 import { Diet } from './diet.js';
-import { homeKey } from './home.js';
+import { homeFits, homeKey } from './home.js';
 import { recover } from './recover.js';
+import { choices, swapDay, swapsAt } from './swap.js';
 
 // Откуда взялся максимум
 export const ENTERED = 'entered', TESTED = 'tested', ESTIMATED = 'estimated', DERIVED = 'derived',
@@ -29,7 +30,8 @@ const SAMPLE = { squat: 100, bench: 80, deadlift: 120, ohp: 50, front_squat: 80,
 
 export class Coach {
   #clock;
-  #event = null; // запись, которую сейчас выполняем: время и шаг веса берём из неё
+  #event = null; // запись, которую сейчас выполняем: время, шаг веса и замены берём из неё
+  #worn = null;  // замены прошедшего дня, если это тренер из before()
 
   constructor(store, catalog, clock = Date.now) {
     this.store = store;
@@ -188,8 +190,55 @@ export class Coach {
   get current() {
     const { cycle } = this.state;
     const program = cycle && this.catalog.get(cycle.program);
-    return program ? { cycle, program, day: program.weeks[cycle.week].days[cycle.day] } : null;
+    return program ? { cycle, program, day: swapDay(program, program.weeks[cycle.week].days[cycle.day], this.#swapsToday) } : null;
   }
+
+  // ---------- Замены упражнений ----------
+  /** Выбранные замены: [{from, to, at, why, share}]. at: [неделя, день] разовой замены или null, если она до конца программы. */
+  get swaps() { return this.state.cycle?.swaps ?? []; }
+
+  get #swapsToday() {
+    const { cycle } = this.state;
+    return this.#event?.id ? this.#event.swaps : this.#worn ?? swapsAt(cycle.swaps, cycle.week, cycle.day);
+  }
+
+  /** Сегодняшний день, каким он был в программе до замен. */
+  get plainDay() { const { cycle, program } = this.current ?? {}; return program ? program.weeks[cycle.week].days[cycle.day] : null; }
+
+  /** День идущей программы: прошедший с заменами, которые были тогда, остальные с нынешними. */
+  dayAt(week, day) {
+    const { cycle, program } = this.current, past = this.#book().events.findLast(x => x.id && x.week === week && x.day === day);
+    const open = week > cycle.week || (week === cycle.week && day >= cycle.day);
+    return swapDay(program, program.weeks[week].days[day], open || !past ? swapsAt(cycle.swaps, week, day) : past.swaps);
+  }
+
+  /** Чем заменить упражнение сегодняшнего дня: см. choices в js/swap.js. */
+  choices(index) { const { cycle, program } = this.current; return choices(program, { week: cycle.week, day: cycle.day, index }, this.swaps); }
+
+  /** Есть ли у человека снаряд для домашнего упражнения. В зале считаем, что есть всё. */
+  fits(program, name) { return program.sport !== 'hm' || homeFits(program, name); }
+
+  /**
+   * Ставит замены: {from, to, once, why, share}. from это название в программе, to название замены.
+   * once: только в этот день. share: доля обычного веса, с ней to может быть тем же упражнением. to: null, если сегодня его не делаем.
+   */
+  swap(list) {
+    const { cycle } = this.state, at = [cycle.week, cycle.day], same = (x, y) => x.from === y.from && String(x.at) === String(y.at);
+    const fresh = [list].flat().map(({ from, to, once = false, why, share }) => ({ from, to, at: once ? at : null, ...why && { why }, ...share && { share } }));
+    const today = x => !!x.at && String(x.at) === String(at);
+    cycle.swaps = [...this.swaps.filter(x => !fresh.some(y => same(x, y) || (!y.at && x.from === y.from && today(x)))), ...fresh]; // «до конца» отменяет и сегодняшнюю разовую
+    this.store.save();
+  }
+
+  /** Возвращает упражнение из программы: {from} одно, {why} все с этой причиной. Прошедшие дни не меняются. */
+  unswap({ from, why }) {
+    const { cycle } = this.state;
+    cycle.swaps = this.swaps.filter(x => from ? x.from !== from : x.why !== why);
+    this.store.save();
+  }
+
+  /** Сколько раз за цикл это упражнение уже заменяли. */
+  swapCount(from) { return (this.#book()?.events ?? []).filter(x => x.type === 'report' && x.swaps?.some(y => y.from === from)).length; }
 
   get currentSport() { return this.state.cycle && sportOf(this.state.cycle.program); }
 
@@ -207,7 +256,12 @@ export class Coach {
     return d.comeback(program, cycle.week, Math.floor((this.now() - last) / DAY));
   }
 
-  answerComeback(accept) { this.#perform('comeback', { plan: accept ? this.comeback : null }); }
+  answerComeback(accept) {
+    this.#perform('comeback', { plan: accept ? this.comeback : null });
+    if (accept && this.swaps.some(x => x.at)) this.#keepSwaps(x => !x.at); // неделя начинается заново, разовые замены остались в прошлом
+  }
+
+  #keepSwaps(check) { this.state.cycle.swaps = this.swaps.filter(check); this.store.save(); }
 
   #resume({ plan }) {
     const { cycle, program } = this.current;
@@ -274,18 +328,19 @@ export class Coach {
     return { coach, results: new Map(events.map(event => [event.id, coach.#run(event, cycle)])) };
   }
 
-  /** Прошедшие дни цикла по порядку: [{id, type, at, week, day, plan, marks, values, effort}]. plan: что стояло в программе. */
+  /** Прошедшие дни цикла по порядку: [{id, type, at, week, day, plan, marks, values, effort}]. plan: что стояло в плане, уже с заменами того дня. */
   get pastDays() {
     const book = this.#book(), program = book && this.catalog.get(book.program);
-    return program ? book.events.filter(x => x.id).map(x => ({ ...x, plan: program.weeks[x.week].days[x.day] })) : [];
+    return program ? book.events.filter(x => x.id).map(x => ({ ...x, plan: swapDay(program, program.weeks[x.week].days[x.day], x.swaps) })) : [];
   }
 
   get pastSport() { const book = this.state.cycle ?? this.state.finished; return book && sportOf(book.program); }
 
   /** Тренер, каким он был перед этим днём: с теми весами и максимумами. */
   before(id) {
-    const { events } = this.#book();
-    return this.#rerun(events.slice(0, events.findIndex(x => x.id === id))).coach;
+    const { events } = this.#book(), i = events.findIndex(x => x.id === id), { coach } = this.#rerun(events.slice(0, i));
+    coach.#worn = events[i].swaps ?? [];
+    return coach;
   }
 
   /** Меняет отчёт о прошедшем дне и пересчитывает всё, что было после. shifts: какие максимумы теперь другие. */
@@ -320,6 +375,7 @@ export class Coach {
     const past = this.lastPerformance(item.name, true).filter(([w]) => w !== null);
     if (!past.length) return null;
     const weight = Math.max(...past.map(([w]) => w));
+    if (item.share) return d.roundTo(weight * item.share, 1); // сегодня бережёмся
     if (item.harder) return weight; // дома гантели часто одни: прибавляем повторы, а вес человек меняет сам
     if ((item.rir ?? 0) >= 4) return d.roundTo(weight * 0.85, 1); // лёгкая неделя
     return d.nextAccessoryWeight(weight, past.filter(([w]) => w === weight).map(([, r]) => r), item, this.step);
@@ -390,13 +446,13 @@ export class Coach {
     };
     const work = [], scores = [], done = [], home = program.sport === 'hm';
     day.items.forEach((item, index) => {
-      const mark = marks[index] ?? 0, value = values[index] ?? {};
-      if (mark) summary.missed.push(item.name);
+      const mark = item.skip ? SKIPPED : marks[index] ?? 0, value = values[index] ?? {};
+      if (mark && !item.skip) summary.missed.push(item.name);
       if (item.metcon) {
         if (mark !== SKIPPED) scores.push([d.signature(item.metcon), (value.score ?? '').slice(0, 40), mark ? 10 : effort === HARD ? 9 : effort === EASY ? 6 : null]);
         return;
       }
-      const lift = d.usesMax(item) || ['test', 'max_reps', home && 'reps_pct'].includes(item.kind) ? item.base || null : null;
+      const lift = !item.share && (d.usesMax(item) || ['test', 'max_reps', home && 'reps_pct'].includes(item.kind)) ? item.base || null : null; // облегчённое движение о максимуме не говорит
       const entry = this.#record(item, lift, mark, value, effort);
       work.push(entry);
       if (mark !== SKIPPED) done.push({ item, lift, mark, value, sets: entry[3] });
@@ -488,7 +544,8 @@ export class Coach {
   #place(id) {
     const { week, day } = this.state.cycle, taken = new Set(this.#book().events.map(x => x.id));
     while (taken.has(id)) id++;
-    return { id, week, day, step: this.step };
+    const swaps = this.#worn ?? swapsAt(this.swaps, week, day);
+    return { id, week, day, step: this.step, ...swaps.length && { swaps } };
   }
 
   #skip() {
@@ -522,10 +579,18 @@ export class Coach {
     const planned = strengthLifts(program, cycle.week);
     if (!trained.size && planned.size) for (const lift in states) planned.add(lift); // неделю пропустили целиком
     const { next, changes } = d.closeWeek(states, d.weeklyGrowth(program, this.athlete.age), trained, planned);
+    const replaced = this.#replaced(program, cycle.week);
+    for (const change of changes) if (!trained.has(change.lift) && replaced.has(change.lift)) change.reason = 'упражнение заменено, вес оставляем прежним';
     for (const [lift, { value, streak }] of Object.entries(next)) {
       this.#setMax(lift, value, maxes[lift].source === ESTIMATED ? ESTIMATED : PLANNED, streak);
     }
     return changes;
+  }
+
+  /** Максимумы, движения которых на этой неделе заменили. */
+  #replaced(program, week) {
+    const days = [...this.#book().events, this.#event].filter(x => x?.swaps && x.week === week);
+    return new Set(days.flatMap(x => program.weeks[week].days[x.day].items.filter(item => item.pct && x.swaps.some(y => y.from === item.name)).map(item => item.base)));
   }
 
   // ---------- Прогресс ----------
