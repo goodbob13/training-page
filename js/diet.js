@@ -112,17 +112,19 @@ export class Diet {
   get line() { return smooth(this.weights); }
 
   // ---------- День ----------
-  get trainings() { return this.coach.current?.program.dpw ?? USUAL_TRAININGS[this.food.activity]; }
+  get trainings() { const { current, schedule } = this.coach; return (schedule.on ? schedule.days.length : current?.program.dpw) ?? USUAL_TRAININGS[this.food.activity]; }
   /** Нормы тренировочного дня и дня отдыха или null, если дни одинаковые. */
   get split() { return this.on ? this.#splitOf(this.norm) : null; }
   #splitOf(norm) { return !this.divides || this.diet?.carbs ? null : splitNorm(norm, this.trainings, this.diet?.swing, !!this.diet?.swing); }
   /** Делит ли человек дни сам или за него это делает диета. */
   get divides() { return this.food.split || !!this.diet?.swing; }
 
-  /** Тренировка ли в этот день? Как человек отметил, иначе: сегодня по дневнику и плану, дальше по обычным дням недели. */
+  /** Тренировка ли в этот день? Как человек отметил, иначе по календарю, а без него: сегодня по дневнику и плану, дальше по обычным дням недели. */
   trains(day = this.today) {
     const chosen = this.food.gym[day];
     if (chosen !== undefined) return chosen;
+    const planned = this.coach.schedule.trains(day);
+    if (planned !== null) return planned;
     if (day !== this.today) return !!GYM_DAYS[this.trainings]?.includes(new Date(timeOf(day)).getDay() || WEEK);
     const { current } = this.coach;
     return this.#state.log.some(w => dayOf(w.finished) === day) || !!current?.day.items.length;

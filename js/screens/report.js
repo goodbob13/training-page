@@ -2,6 +2,7 @@
 // Тот же отчёт с параметром edit исправляет уже прошедший день.
 import { sportOf } from '../catalog.js';
 import { LIMITS, isTimed, repRange, usesMax, workingWeight } from '../domain.js';
+import { when } from './calendar.js';
 import { outcome } from './past.js';
 import { EASY, HARD, MISSED, SKIPPED } from '../coach.js';
 import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, num, picture, plural, read } from '../ui.js';
@@ -144,12 +145,13 @@ export const summary = {
     const where = program.sport === 'hm' ? 'поднято' : 'на штанге', tonnes = Number((s.tonnage / 1000).toFixed(1));
     const tiles = [[s.sets, word(s.sets, 'подход', 'подхода', 'подходов')], [s.rounds, word(s.rounds, 'комплекс', 'комплекса', 'комплексов')],
       [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} ${where}` : `тонны ${where}`]].filter(([value]) => value);
+    const planned = next?.day.items.length && coach.schedule.next, date = planned ? `, ${when(planned.date, coach.schedule.today)}` : '';
     const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' }), ready = (next || params.edited) && button('done', '', 'Готово', { cls: 'go' });
     const rows = params.answer && done ? figures(context) : '';
     const effort = `<div class="facet"><h3>Как шло?</h3><div class="row">${EFFORT.map(([key, name]) => button('effort', key, name, { pressed: (params.answer?.effort ?? '') === key })).join('')}</div></div>`;
     return `${header(`<div class="hero">${guest ? picture(guest, 'guest') : face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
         ${tiles.length ? `<div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>` : ''}
-        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b></p>` : ''}${ready && !rows ? ready : ''}`)}<main>
+        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b>${date}</p>` : ''}${ready && !rows ? ready : ''}`)}<main>
       ${rows && `<section class="band"><div class="in">${rows}${effort}${ready || button('save', '', 'Сохранить', { cls: 'main wide' })}<div>${redo}</div></div></section>`}
       ${params.edited ? block(s.shifts.length ? 'Максимумы пересчитаны' : 'Максимумы не изменились', s.shifts.length ? `<ul class="list">${s.shifts.map(x => changeLine({ ...x, reason: 'с учётом правки' })).join('')}</ul>` : '<p>Веса следующих тренировок остаются прежними.</p>') : ''}
       ${s.cycleFinished && !params.edited ? block('Что дальше', `<p>${esc(program.after)}</p>${button('go', 'today', 'Подобрать следующую', { cls: 'go' })}<div class="row">${button('go', 'maxes', 'Обновить максимумы')}${button('again', program.key, 'Пройти ещё раз')}</div>`) : ''}

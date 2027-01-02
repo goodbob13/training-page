@@ -385,6 +385,45 @@ main .tile img { height: 150px; }
 .hero .portrait img { height: 178px; }
 .way, .ask .answers .way { display: grid; grid-template-columns: 68px 1fr; gap: 12px; align-items: center; padding: 8px 12px 8px 8px; }
 
+/* ---------- Календарь ---------- */
+.cell { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 52px; padding: 4px 0; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--mut); text-align: center; }
+.cell b { font: 800 20px/1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
+.cell small { font-size: 12px; line-height: 1; }
+.cell i { display: block; width: 16px; height: 14px; }
+.cell svg { display: block; width: 16px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cell.plan { border-color: #ffc21a80; color: var(--gold); }
+.cell.done { background: #1f5a43; color: #c9f5de; }
+.cell.today b { padding: 2px 7px; margin: -2px 0; border-radius: 7px; background: var(--ink); color: var(--dark); }
+.weekly { display: grid; gap: 10px; max-width: 640px; }
+.strip, header .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; padding: 6px; border-radius: 14px; }
+.strip .cell { min-height: 62px; gap: 4px; }
+.invite { display: grid; grid-template-columns: 1fr 44px; max-width: 640px; border: 1px solid #4a5b74; border-radius: 14px; background: #ffffff0d; }
+.invite button { border: 0; background: none; }
+.invite button:first-child { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: center; padding: 10px 0 10px 14px; }
+.invite svg { width: 28px; height: 28px; fill: none; stroke: var(--link); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.invite .x { display: grid; place-items: center; padding: 0; }
+.invite .x svg { width: 16px; height: 16px; stroke: var(--mut); }
+.month { display: grid; gap: 12px; max-width: 640px; }
+.turn { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; }
+.turn button { display: grid; place-items: center; }
+.turn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.turn button:disabled { opacity: .3; cursor: default; }
+.grid, .heads { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.heads { grid-column: 1 / -1; color: var(--mut); text-align: center; }
+.grid .cell[aria-pressed=true] { background: none; border-color: var(--ink); color: var(--ink); }
+.grid .cell.plan[aria-pressed=true] { color: var(--gold); }
+.grid .cell.done[aria-pressed=true] { background: #1f5a43; color: #c9f5de; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--mut); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend .cell { display: grid; min-height: 0; width: 26px; height: 24px; padding: 0; border-radius: 7px; }
+.legend .today { background: var(--ink); }
+.picked { max-width: 640px; }
+.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 640px; }
+.weekdays button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; padding: 0; font-weight: 600; }
+.weekdays i { width: 18px; height: 14px; }
+.weekdays svg { display: block; width: 18px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.weekdays .spare[aria-pressed=true] { background: none; border-color: var(--gold); color: var(--gold); } /* может прийти, но это день отдыха */
+
 /* ---------- Списки программ и прогресс ---------- */
 .pick button { border-color: transparent; border-radius: 14px; }
 .prog { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; }

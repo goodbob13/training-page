@@ -5,6 +5,7 @@ import { Care } from './care.js';
 import { Diet } from './diet.js';
 import { homeFits, homeKey } from './home.js';
 import { recover } from './recover.js';
+import { Schedule } from './schedule.js';
 import { choices, swapDay, swapsAt } from './swap.js';
 
 // Откуда взялся максимум
@@ -39,6 +40,7 @@ export class Coach {
     this.catalog = catalog;
     this.#clock = clock;
     this.diet = new Diet(this);
+    this.schedule = new Schedule(this);
     this.care = new Care(this);
   }
 
