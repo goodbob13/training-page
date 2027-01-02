@@ -25,6 +25,7 @@ export const emptyState = () => ({
   lastProgram: null,
   log: [],          // законченные тренировки, старые первыми
   prefs: { festive: true }, // ещё detailed: план словами и с картинками, tip: false, если подсказку про «Базу» скрыли, foodTab: false, если вкладка «Питание» выключена, foodSeen: сколько раз её открывали, calendar: false, если предложение выбрать дни скрыли
+  care: null,       // что беспокоит: {zones, since, feel, until, place, set, kept}, пишет js/care.js
   erased: 0,        // когда дневник удалили: более старые тренировки с других устройств не возвращаем
   food: null,       // личная норма питания, поля в emptyFood() из js/food.js; null: выключена
   eats: { allergy: [], off: [], mine: {} }, // чего нельзя и свои варианты блюд, разбор в js/menu.js; отдельно от food, чтобы аллергия не терялась, когда норму выключают

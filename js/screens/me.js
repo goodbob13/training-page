@@ -1,4 +1,4 @@
-// Вкладки «Прогресс» и «Профиль».
+// Вкладка «Прогресс» и экран «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH, born } from '../domain.js';
 import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, lower, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { exercises } from '../base.js';
@@ -92,7 +92,7 @@ const foodSwitch = ({ shown }) => `<button type="button" class="switch" role="sw
 const festiveButton = ({ winter, coach }) => winter ? button('festive', '', coach.state.prefs.festive ? 'Убрать новогоднее оформление' : 'Включить новогоднее оформление') : '';
 
 /** Профиль до знакомства: анкету можно заполнить и здесь, не выбирая программу. */
-const emptyProfile = app => `${header(`<h1 tabindex="-1">Профиль</h1><p>Расскажи о себе, и я подберу нагрузку по силам и посчитаю пульс и калории.</p>`)}<main>
+const emptyProfile = app => `${header(`${app.backButton()}<h1 tabindex="-1">Профиль</h1><p>Расскажи о себе, и я подберу нагрузку по силам и посчитаю пульс и калории.</p>`)}<main>
       <section class="band"><div class="in"><h2>Пол, возраст и вес</h2>${aboutFields(app.draft)}
         <h2>Сколько тренируешься</h2>${experience(app.draft.months)}
         ${button('save', '', 'Сохранить', { cls: 'go' })}</div></section>
@@ -105,7 +105,7 @@ export const profile = {
   render({ app }) {
     const { coach } = app, { user } = coach.state, { athlete } = coach;
     if (!user) return emptyProfile(app);
-    return `${header(`<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Он зависит от того, сколько ты тренируешься. Если твои максимумы пока меньше обычных для такого срока, уровень будет ниже.</p>
+    return `${header(`${app.backButton()}<h1 tabindex="-1">Профиль</h1><p>Уровень: ${LEVEL[coach.level]}. Он зависит от того, сколько ты тренируешься. Если твои максимумы пока меньше обычных для такого срока, уровень будет ниже.</p>
         <div class="fields"><label>Возраст, лет<input data-field="age" inputmode="numeric" autocomplete="off" value="${athlete.age}"></label>
         <label>Вес, кг<input data-field="weight" inputmode="decimal" autocomplete="off" value="${num(user.weight)}"></label></div>`)}<main>
       <section class="band"><div class="in"><h2>Пол</h2><div class="pair">${button('sex', 'male', 'Мужской', { pressed: user.sex === 'male' })}${button('sex', 'female', 'Женский', { pressed: user.sex === 'female' })}</div>
@@ -137,7 +137,8 @@ export const profile = {
       const { draft } = app;
       if (!missing(draft) && draft.months === undefined) return app.toast('Отметь, сколько тренируешься');
       if (!saveAbout(app, draft.months)) return;
-      app.open('profile');
+      app.draft = {}; // знакомство закончено
+      app.render({ top: true });
       app.toast('Сохранено');
     },
     step: ({ app }, step) => { app.coach.saveUser({ step: +step }); app.render(); },
@@ -145,7 +146,7 @@ export const profile = {
       const { diet } = app.coach;
       diet.show(!diet.shown);
       await app.render();
-      app.toast(diet.shown ? 'Вкладка «Питание» снова внизу' : 'Вкладка скрыта. Вернуть её можно здесь же');
+      app.toast(diet.shown ? 'Вкладка «Питание» снова внизу' : 'Вкладка скрыта. Вернуть её можно в «Профиле»');
     },
     festive: ({ app }) => { const { prefs } = app.coach.state; prefs.festive = !prefs.festive; app.store.save(); app.render(); },
   },
