@@ -159,3 +159,19 @@ test('диету с предупреждением включаем только
   await chooseDiet(app, '');
   assert.equal(coach.diet.diet, null);
 });
+
+test('праздничная плашка в «Прогрессе» только для роста, о спаде говорим спокойно', () => {
+  const show = (...gains) => {
+    const { coach } = newCoach();
+    Object.defineProperty(coach, 'gains', { value: gains });
+    return progress.render({ app: { coach, backButton: () => '' }, params: {} });
+  };
+  assert.doesNotMatch(show(), /class="win/);
+  assert.match(show(['squat', 5, false]), /class="win"><p>[^<]*вырос: присед \+5/);
+  const down = show(['squat', -10.6, false]);
+  assert.doesNotMatch(down, /class="win"|lev\.svg/);
+  assert.match(down, /Максимумы снизились.*присед −10,6/s);
+  assert.match(show(['squat', -10.6, true]), /Максимумы уточнились/);
+  const both = show(['squat', 5, false], ['bench', -4, false]);
+  assert.match(both, /class="win"><p>[^<]*присед \+5\u00a0кг\.<.*win calm.*жим лёжа −4/s);
+});

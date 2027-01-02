@@ -11,6 +11,7 @@ export const ENTERED = 'entered', TESTED = 'tested', ESTIMATED = 'estimated', DE
 // Отметки в отчёте и как прошла тренировка целиком
 export const MISSED = 1, SKIPPED = 2, EASY = 'easy', HARD = 'hard';
 const GUESSED = [ESTIMATED, DERIVED];
+const NOISE = 0.02; // такой спад максимума ещё ничего не значит
 const HISTORY_LIMIT = 120;
 const RETYPE = 10 * 60e3; // исправление цифры за это время не считаем новой записью в истории
 const DAY = 864e5;
@@ -532,11 +533,18 @@ export class Coach {
     return this.state.log.filter(w => w.finished >= this.now() - days * DAY).length;
   }
 
-  /** Насколько вырос расчётный максимум с начала цикла: [[движение, кг], …]. */
+  /**
+   * Насколько изменился расчётный максимум с начала цикла: [[движение, кг, прикидка ли была на старте], …].
+   * Спад меньше 2% это обычный разброс, о нём молчим. Меньшую цифру ввёл сам человек? Это поправка, а не спад.
+   */
   get gains() {
     const { cycle, maxes } = this.state, typed = lift => cycle.events?.findLast(x => x.type === 'max' && x.lift === lift);
     return Object.entries(cycle?.start ?? {}).filter(([x]) => d.STRENGTH.includes(x) && maxes[x] && !typed(x)?.source) // стёр цифру: сравнивать не с чем
-      .map(([x, value]) => [x, maxes[x].value - value]).filter(([, gain]) => Math.abs(gain) >= 0.05);
+      .map(([x, value]) => {
+        const now = maxes[x].value, own = typed(x)?.value, from = now < value ? Math.min(value, own ?? value) : value;
+        return [x, now - from, !own && GUESSED.includes(cycle.base?.maxes[x]?.source), from];
+      })
+      .filter(([, gain, , from]) => gain >= 0.05 || gain <= -from * NOISE).map(([x, gain, guess]) => [x, gain, guess]);
   }
 }
 

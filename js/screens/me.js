@@ -1,6 +1,6 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH, born } from '../domain.js';
-import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
+import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, lower, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
 import { MISSED, SKIPPED, tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
 import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
@@ -18,10 +18,9 @@ export const progress = {
     const lifts = [...STRENGTH, ...BENCHMARKS].filter(x => maxes[x]).sort((a, b) => !!current?.program.maxes.includes(b) - !!current?.program.maxes.includes(a));
     const tiles = [[log.length, plural(log.length, 'тренировка', 'тренировки', 'тренировок').split('\u00a0')[1]], [coach.countWorkouts(7), 'за 7 дней']];
     if (current) tiles.push([`${current.cycle.week + 1} из ${current.program.weeks.length}`, 'неделя программы']);
-    const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
-        ${gains.length ? `<div class="win"><p>С начала программы твой максимум изменился: ${gains.join(', ')}.</p>${picture('lev')}</div>` : ''}`)}<main>
+        ${changes(coach.gains)}`)}<main>
       ${weightSection(coach)}${togetherSection(coach)}
       <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
@@ -31,6 +30,17 @@ export const progress = {
 
   actions: { ...weightActions, fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
 };
+
+const gainText = list => list.map(([lift, gain]) => `${lower(LIFT[lift])} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))}\u00a0кг`).join(', ');
+/** Что стало с максимумами с начала программы. Рост празднуем, о спаде говорим спокойно: почему так и что делать. */
+function changes(gains) {
+  const up = gains.filter(([, gain]) => gain > 0), down = gains.filter(([, gain]) => gain < 0);
+  const guess = down.every(([, , guessed]) => guessed);
+  return `${up.length ? `<div class="win"><p>С начала программы твой максимум вырос: ${gainText(up)}.</p>${picture('lev')}</div>` : ''}
+    ${down.length ? `<div class="win calm">${picture('trener')}<h3>${guess ? 'Максимумы уточнились' : 'Максимумы снизились'}</h3><p>С начала программы: ${gainText(down)}.</p>
+      <p>${guess ? 'На старте я прикинул их по анкете, а тренировки показали точнее. Это не потеря силы: веса в программе теперь подходят тебе лучше.'
+    : 'Так бывает, и веса в программе я уже пересчитал. Высыпайся, не забывай про белок и отдыхай между подходами столько, сколько в плане. Тяжело уже не первую неделю? Возьми лишний день отдыха.'}</p></div>` : ''}`;
+}
 
 /** Линия расчётного максимума. Точка под пальцем показывает значение и дату. */
 function chart(lift, history) {
