@@ -88,7 +88,7 @@ function today(diet) {
   if (!day) return `<section class="band"><div class="in"><h2>Меню на сегодня</h2>${noMenu(diet)}</div></section>`;
   return `<section class="band"><div class="in"><h2>Меню на сегодня</h2><ul class="list brief">${day.meals.map(({ name, art, title, kcal }) =>
     `<li><span class="thumb">${picture(art)}</span><span><small class="mut">${name}</small><b>${esc(title)}</b></span><small>${Math.round(kcal / 10) * 10} ккал</small></li>`).join('')}</ul>
-  <div>${button('go', 'menu', 'Граммы и замены', { cls: 'main' })}</div></div></section>`;
+  <div class="row">${button('go', 'menu', 'Граммы и замены', { cls: 'main' })}${button('go', 'week', 'Меню на неделю', { cls: 'main' })}</div></div></section>`;
 }
 
 function chosen(diet) {
