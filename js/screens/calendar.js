@@ -1,6 +1,6 @@
 // Календарь: неделя на вкладке «Сегодня», месяц с тренировками и выбор дней недели.
 import { plainDayTitle } from '../directions.js';
-import { MAX_DAYS, inRow, monday, monthStart, suggested, weekdayOf } from '../schedule.js';
+import { arrange, helpful, monday, monthStart, suggested, weekdayOf } from '../schedule.js';
 import { timeOf } from '../weight.js';
 import { button, date, dayName, days as daysText, esc, header, plural } from '../ui.js';
 import { outcome } from './past.js';
@@ -8,7 +8,6 @@ import { outcome } from './past.js';
 const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 const ON = ['понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу', 'воскресенье'];
-const TIMES = ['', 'одним днём', 'двумя днями', 'тремя днями', 'четырьмя днями', 'пятью днями', 'шестью днями'];
 
 const dateOf = day => date(timeOf(day)).replace(' ', '\u00a0');
 const nameOf = day => `${FULL[weekdayOf(day)]}, ${dateOf(day)}`;
@@ -40,7 +39,7 @@ function statusText({ schedule, current }) {
   if (next.date === today) return missed ? `Сегодня тренировка. Она была намечена на ${forDay(missed, today)}, остальные сдвинулись вместе с ней.` : 'Сегодня тренировка.';
   const later = `Следующая тренировка ${when(next.date, today)}.`;
   if (schedule.done.has(today)) return `На сегодня всё. ${later}`;
-  return missed ? `Тренировка ждёт тебя ${when(next.date, today)}. Можно и сегодня.` : `Сегодня отдых. ${later}`;
+  return missed ? `Тренировка ждёт тебя ${when(next.date, today)}.${schedule.rested ? ' Можно и сегодня.' : ''}` : `Сегодня отдых. ${later}`;
 }
 
 /** Неделя с отметками. Пока дни не выбраны, приглашение их выбрать. */
@@ -58,7 +57,8 @@ export function weekStrip(coach) {
 
 const numberOf = day => new Date(timeOf(day)).getDate();
 const factsOf = ({ done, today }, plan) => ({ done, today, planned: new Map(plan.map(x => [x.date, x])) });
-const mismatch = ({ current }, days) => `Программа рассчитана на ${daysText(current.program.dpw)} в неделю, а отмечено ${days.length}.`;
+const trainings = n => plural(n, 'тренировка', 'тренировки', 'тренировок');
+const mismatch = ({ current }, days) => `Программа рассчитана на ${daysText(current.program.dpw)} в неделю, а в отмеченные помещается ${trainings(days.length)}.`;
 
 // ---------- Экран ----------
 export const calendar = {
@@ -66,19 +66,18 @@ export const calendar = {
   sports: ({ app }) => [app.coach.currentSport, app.coach.pastSport].filter(Boolean),
 
   render({ app, params }) {
-    const { coach } = app, { schedule, current } = coach, days = schedule.days ?? schedule.advice, plan = schedule.plan(days), { today } = schedule;
+    const { coach } = app, { schedule, current } = coach, free = schedule.free ?? schedule.advice, plan = schedule.plan(free), { today } = schedule;
     const setup = params.setup ??= !schedule.on; // пока человек выбирает дни впервые, они стоят первыми и не прыгают от нажатий
-    const lead = !current ? 'Здесь видно, в какие дни были тренировки.' : !setup ? statusText(coach) : 'Отметь дни, когда тебе удобно тренироваться, и я расставлю тренировки по датам.';
+    const lead = !current ? 'Здесь видно, в какие дни были тренировки.' : !setup ? statusText(coach) : 'Отметь дни, когда можешь прийти, а я расставлю тренировки так, чтобы хватало времени на отдых.';
     const month = monthBand(coach, params, plan);
     return `${header(`${app.backButton()}<h1 tabindex="-1">Календарь</h1><p>${lead}</p>${current && !setup && plan.length ? `<p>Последняя тренировка программы: ${endOf(plan, today)}.</p>` : ''}
         ${current ? '' : button('go', 'today', coach.state.user ? 'Подобрать программу' : 'Выбрать программу', { cls: 'go' })}`)}
-      <main>${!current ? month : setup ? daysBand(coach, days, plan, setup) + month : month + daysBand(coach, days, plan, setup)}</main>`;
+      <main>${!current ? month : setup ? daysBand(coach, free, plan, setup) + month : month + daysBand(coach, free, plan, setup)}</main>`;
   },
 
   actions: {
     weekday: ({ app }, day) => {
-      const { schedule } = app.coach, had = (schedule.days ?? schedule.advice).includes(+day);
-      if (!schedule.toggle(+day)) return app.toast(had ? 'Оставь хотя бы один день' : 'Один день в неделе оставь для отдыха');
+      if (!app.coach.schedule.toggle(+day)) return app.toast('Оставь хотя бы один день');
       return app.render();
     },
     accept: ({ app, params }) => {
@@ -106,23 +105,30 @@ export const calendar = {
 };
 
 // ---------- Дни недели ----------
-function daysBand(coach, days, plan, setup) {
-  const { current: { program } } = coach, advice = suggested(program);
-  const row = SHORT.map((name, i) => button('weekday', i, name, { pressed: days.includes(i) })).join('');
-  return `<section class="band${setup ? '' : ' soft'}"><div class="in"><h2>${setup ? 'Выбери дни' : 'Дни тренировок'}</h2>
-    <p>Программа рассчитана на ${daysText(program.dpw)} в неделю${setup ? `. Советую ${shortList(advice)}` : ''}.</p>
-    <div class="weekdays" role="group" aria-label="Дни тренировок">${row}</div>${adviceNote(coach, days, plan)}
-    ${setup ? button('accept', '', 'Поставить в календарь', { cls: 'go' }) : `${String(days) === String(advice) ? '' : `<div>${button('advice', '', `Как советует программа: ${shortList(advice)}`)}</div>`}
-    <p class="mut">Не вышло в свой день? Тренируйся в любой другой или дождись следующего: остальные тренировки сдвинутся сами.</p><div>${button('drop', '', 'Убрать календарь', { cls: 'plain' })}</div>`}</div></section>`;
+/** free: когда человек может прийти. Тренировки ставим не на все эти дни, а с отдыхом, как задумано в программе. */
+function daysBand(coach, free, plan, setup) {
+  const { current: { program } } = coach, days = arrange(free, program);
+  const row = SHORT.map((name, i) => {
+    const on = free.includes(i), busy = days.includes(i);
+    return `<button type="button" data-do="weekday" data-v="${i}" aria-pressed="${on}" aria-label="${FULL[i]}, ${busy ? 'тренировка' : on ? 'можешь прийти, но день для отдыха' : 'не можешь прийти'}"${on && !busy ? ' class="spare"' : ''}>${name}<i>${busy ? BELL : ''}</i></button>`;
+  }).join('');
+  return `<section class="band${setup ? '' : ' soft'}"><div class="in"><h2>${setup ? 'Когда можешь?' : 'Дни тренировок'}</h2>
+    <p>Отметь все дни, когда можешь прийти. Гантель стоит там, где будет тренировка.</p>
+    <div class="weekdays" role="group" aria-label="Когда можешь прийти">${row}</div>${restNote(coach, free, days, plan)}
+    ${setup ? button('accept', '', 'Поставить в календарь', { cls: 'go' }) : `<p class="mut">Не вышло в свой день? Приходи в другой: остальные тренировки сдвинутся сами, и отдых между ними останется.</p><div>${button('drop', '', 'Убрать календарь', { cls: 'plain' })}</div>`}</div></section>`;
 }
 
-/** Что значит такой выбор дней. Одно замечание за раз, самое важное. */
-function adviceNote(coach, days, plan) {
-  const { schedule, current: { program } } = coach, { dpw } = program, n = days.length;
-  const text = n < dpw ? `С ${TIMES[n]} программа займёт больше времени${plan.length ? `, последняя тренировка ${endOf(plan, schedule.today)}` : ''}. Сами тренировки не изменятся.`
-    : n > dpw ? `С ${TIMES[n]} на отдых останется меньше, чем задумано в программе. Мышцы растут, когда отдыхаешь, поэтому лучше ${dpw}.`
-      : n <= 3 && inRow(days) ? 'Здесь две тренировки подряд. Лучше, когда между ними есть день отдыха: на второй день сил обычно меньше.' : '';
-  return !text ? '' : `<div class="note"><p>${schedule.stale ? `${mismatch(coach, days)} ` : ''}${text}</p>${schedule.stale ? `<div>${button('keep', '', 'Оставить так')}</div>` : ''}</div>`;
+/** Сколько тренировок поместилось и почему не больше. */
+function restNote(coach, free, days, plan) {
+  const { schedule, current: { program } } = coach, { dpw } = program, { most } = schedule, n = days.length, spare = free.length > n;
+  if (n === dpw) {
+    const rest = most === 1 ? 'После каждой есть хотя бы день отдыха' : dpw === 6 ? 'Один день в неделе остаётся для отдыха' : `Подряд идёт не больше ${most}, потом отдых`;
+    return `<p><b>${trainings(n)} в неделю: ${shortList(days)}.</b> ${rest}, как задумано в программе.${spare ? ' В остальные дни мышцы восстанавливаются, чаще ставить не буду.' : ''}</p>`;
+  }
+  const day = helpful(free, program), advice = suggested(program);
+  return `<div class="note"><p><b>${trainings(n)} в неделю: ${shortList(days)}.</b> Программа рассчитана на ${dpw}. ${spare ? `${most === 1 ? 'Две' : `Больше ${most}`} подряд не поставлю: мышцам нужно восстановиться. ` : ''}${
+    day === null ? '' : `Добавь ${ON[day]}, и поместится ${arrange([...free, day].sort(), program).length === dpw ? 'вся неделя' : 'больше'}. `}${plan.length ? `С такими днями программа закончится ${endOf(plan, schedule.today)}.` : ''}</p>
+    <div class="row">${button('advice', '', `Как в программе: ${shortList(advice)}`)}${schedule.stale ? button('keep', '', 'Оставить так') : ''}</div></div>`;
 }
 
 // ---------- Месяц ----------

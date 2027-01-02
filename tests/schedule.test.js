@@ -1,7 +1,7 @@
 // Календарь: раскладка программы по дням недели, сдвиги и экраны.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inRow, monthStart, suggested, weekdayOf } from '../js/schedule.js';
+import { arrange, helpful, longestRun, monthStart, suggested, weekdayOf } from '../js/schedule.js';
 import { dayOf, timeOf } from '../js/weight.js';
 import { emptyFood } from '../js/food.js';
 import { catalog, homePrograms, newCoach, programs } from './helpers.js';
@@ -38,11 +38,37 @@ test('каждой программе советуем столько дней, 
   }
   assert.deepEqual(suggested({ dpw: 3, schedule: 'Пн / Ср / Пт или Вт / Чт / Сб' }), [0, 2, 4]);
   assert.deepEqual(suggested({ dpw: 5, schedule: 'Пн грудь / Вт спина / Ср отдых / Чт ноги / Пт плечи / Сб руки' }), [0, 1, 3, 4, 5]);
-  assert.ok(inRow([0, 6]) && !inRow([0, 2, 4]));
+  assert.deepEqual([[0, 6], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 3, 4, 5, 6]].map(longestRun), [2, 1, 2, 7]);
+});
+
+test('какие бы дни ни отметили, тренировок не чаще и не больше подряд, чем в программе', () => {
+  const kinds = new Map([...programs, ...homePrograms].map(p => [String([p.dpw, suggested(p)]), p]));
+  for (const p of kinds.values()) for (let mask = 1; mask < 128; mask++) {
+    const free = [0, 1, 2, 3, 4, 5, 6].filter(x => mask >> x & 1), days = arrange(free, p);
+    assert.ok(days.length && days.length <= p.dpw && days.every(x => free.includes(x)), `${p.key}: ${free}`);
+    assert.ok(longestRun(days) <= longestRun(suggested(p)), `${p.key}: ${free} → ${days}`);
+    const day = helpful(free, p);
+    if (days.length < p.dpw && day !== null) assert.ok(arrange([...free, day].sort(), p).length > days.length);
+  }
+  const three = byDpw(3), four = byDpw(4);
+  assert.deepEqual(arrange([0, 1, 2, 3, 4, 5, 6], three), [0, 2, 4], 'свободна вся неделя: как советует программа');
+  assert.deepEqual(arrange([0, 1, 2], three), [0, 2]);
+  assert.equal(helpful([0, 1, 2], three), 4);
+  assert.deepEqual(arrange([1, 3, 5], three), [1, 3, 5]);
+  assert.equal(arrange([0, 1, 2, 3], four).length, 3);
+});
+
+test('тренировался вне плана: следующая сдвигается, чтобы остался отдых', () => {
+  const { coach, clock, dates } = begin(byDpw(3), [0, 2, 4]), done = () => coach.report({ marks: {}, values: {}, effort: null });
+  done(); // понедельник
+  clock.now += DAY;
+  assert.equal(coach.schedule.rested, false);
+  done(); // и вторник подряд
+  assert.deepEqual(dates(), [8, 11, 13, 15], 'среда пропущена: после вторника нужен день отдыха');
 });
 
 test('любая программа целиком ложится на выбранные дни', () => {
-  for (const p of programs) {
+  for (const p of programs.filter(x => x.dpw > 2)) {
     const { coach } = begin(p, [1, 3, 6]), plan = coach.schedule.plan();
     assert.equal(plan.length, p.weeks.flatMap(w => w.days).filter(d => d.items.length).length, p.key);
     assert.ok(plan.every((x, i) => [1, 3, 6].includes(weekdayOf(x.date)) && (!i || x.date > plan[i - 1].date)), p.key);
@@ -67,7 +93,7 @@ test('сделанная, пропущенная и отменённая тре�
   assert.equal(new Date(timeOf(coach.schedule.missed)).getDate(), 6);
   assert.match(weekStrip(coach), /Тренировка ждёт тебя завтра\. Можно и сегодня/);
   coach.report({ marks: {}, values: {}, effort: null }); // вне расписания
-  assert.deepEqual(dates(), [8, 11, 13, 15]);
+  assert.deepEqual(dates(), [11, 13, 15, 18], 'на следующий день после неё не ставим');
   assert.equal(coach.schedule.missed, null);
 });
 
@@ -83,13 +109,13 @@ test('день отдыха из программы проходит сам, д�
   assert.equal(coach.schedule.next.date, next.date);
 });
 
-test('хотя бы один день тренировки и один день отдыха', () => {
+test('снять можно все дни, кроме последнего', () => {
   const { coach } = begin(byDpw(3));
   assert.equal(coach.schedule.on, false);
-  for (const day of [1, 3, 5]) assert.ok(coach.schedule.toggle(day), 'до выбора меняем совет программы');
-  assert.deepEqual(coach.schedule.days, [0, 1, 2, 3, 4, 5]);
-  assert.equal(coach.schedule.toggle(6), false);
-  for (const day of [0, 1, 2, 3, 4]) coach.schedule.toggle(day);
+  for (const day of [1, 3, 5, 6]) assert.ok(coach.schedule.toggle(day), 'до выбора меняем совет программы');
+  assert.deepEqual(coach.schedule.free, [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(coach.schedule.days, [0, 2, 4]);
+  for (const day of [0, 1, 2, 3, 4, 6]) coach.schedule.toggle(day);
   assert.equal(coach.schedule.toggle(5), false);
   assert.deepEqual(coach.schedule.days, [5]);
 });
@@ -98,11 +124,11 @@ test('новая программа с другим числом трениро�
   const { coach } = begin(byDpw(3), [0, 2, 4]);
   coach.startCycle(byDpw(4));
   assert.ok(coach.schedule.stale);
-  assert.match(weekStrip(coach), /рассчитана на 4\u00a0дня в неделю, а отмечено 3/);
+  assert.match(weekStrip(coach), /рассчитана на 4\u00a0дня в неделю, а в отмеченные помещается 3/);
   assert.match(view(coach), /Оставить так/);
   coach.schedule.keep();
   assert.ok(!coach.schedule.stale);
-  assert.doesNotMatch(weekStrip(coach), /а отмечено/);
+  assert.doesNotMatch(weekStrip(coach), /помещается/);
 });
 
 test('норма питания берёт дни тренировок из календаря', () => {
@@ -145,10 +171,10 @@ test('выбирая дни впервые, человек видит их пе�
   const first = () => { const html = view(coach, params); return html.indexOf('weekdays') < html.indexOf('class="month"'); };
   assert.ok(first());
   calendar.actions.weekday({ app, params }, '1');
-  assert.deepEqual(coach.schedule.days, [0, 1, 2, 4]);
+  assert.deepEqual(coach.schedule.free, [0, 1, 2, 4]);
   assert.ok(first(), 'от нажатия дни не уехали вниз');
   calendar.actions.accept({ app, params });
-  assert.deepEqual(coach.schedule.days, [0, 1, 2, 4], 'выбор человека не заменён советом');
+  assert.deepEqual(coach.schedule.free, [0, 1, 2, 4], 'выбор человека не заменён советом');
   assert.ok(!first());
 });
 

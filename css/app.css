@@ -410,7 +410,10 @@ main .tile img { height: 150px; }
 .legend .today { background: var(--ink); }
 .picked { max-width: 640px; }
 .weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 640px; }
-.weekdays button { min-height: 52px; padding: 0; text-align: center; font-weight: 600; }
+.weekdays button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; padding: 0; font-weight: 600; }
+.weekdays i { width: 18px; height: 14px; }
+.weekdays svg { display: block; width: 18px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.weekdays .spare[aria-pressed=true] { background: none; border-color: var(--gold); color: var(--gold); } /* может прийти, но это день отдыха */
 
 /* ---------- Списки программ и прогресс ---------- */
 .pick button { border-color: transparent; border-radius: 14px; }
