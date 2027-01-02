@@ -1,6 +1,6 @@
 // Страница программы и страница тренера. Порядок один: что делать, сам план, а подробности внизу и свёрнуты.
 import { LIMITS, STRENGTH } from '../domain.js';
-import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, minutes, more, num, plural, prose, read, readTime, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
+import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, header, heaviest, isReps, linkify, maxText, minutes, more, num, paceNote, plural, prose, read, readTime, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
 import { authorsOf, sportOf } from '../catalog.js';
 import { plainProgram } from '../directions.js';
 import { muscleText, phaseText } from '../words.js';
@@ -21,7 +21,7 @@ export const program = {
     params.week ??= mine ? coach.state.cycle.week : 0;
     const title = plain ? `<div>${mine ? '' : '<p>Советую программу</p>'}<h1 tabindex="-1">${esc(plain.title)}</h1></div><p>${esc(plain.lead)}</p>`
       : `<div><h1 tabindex="-1">${esc(p.title)}</h1><p>${esc(p.goal)}</p>${authors.length ? `<p class="by">По мотивам: ${authors.map(c => button('who', c.id, esc(c.name), { cls: 'plain' })).join(', ')}</p>` : ''}</div>`;
-    return `${header(`${app.backButton()}${title}
+    return `${header(`${app.backButton()}${title}${paceNote(p, coach.state.user && coach.level)}
         <div class="tiles small">${[[p.dpw, `${plain ? plural(p.dpw, 'раз', 'раза', 'раз').split('\u00a0')[1] : days(p.dpw).split('\u00a0')[1]} в неделю`], [p.weekCount, weeks(p.weekCount).split('\u00a0')[1]], [p.minutes.join('–'), minutes(...p.minutes).split('\u00a0')[1]]]
     .map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${mine ? `<p>Ты сейчас идёшь по этой программе.</p>${button('go', 'today', 'К тренировке', { cls: 'go' })}` : button('take', p.key, plain ? 'Начать заниматься' : 'Выбрать эту программу', { cls: 'go' })}`)}

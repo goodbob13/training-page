@@ -22,8 +22,8 @@ function start(key, maxes, user) {
 }
 const BIG = { squat: 150, bench: 100, deadlift: 180 };
 
-test('каждую из 164 программ можно пройти до конца', () => {
-  assert.equal(programs.length, 164);
+test('каждую из 184 программ можно пройти до конца', () => {
+  assert.equal(programs.length, 184);
   for (const program of programs) {
     const { coach } = start(program.key, {});
     const total = program.weeks.reduce((sum, w) => sum + w.days.length, 0);

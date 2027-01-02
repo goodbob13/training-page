@@ -138,12 +138,12 @@ test('своя замена, которая стала запретной, в м
 
 test('сохранённое меню с запретным блюдом пересобирается', () => {
   const { coach } = newCoach({ weight: 82 }), { diet } = coach;
-  coach.state.food = { ...emptyFood(), height: 182, menu: { day: diet.today, picks: ['omlet', 'losos', 'tost', 'nut'], turn: 0 }, meals: 4 };
+  coach.state.food = { ...emptyFood(), height: 182, week: { turn: 0, days: { [diet.today]: ['omlet', 'losos', 'tost', 'nut'] } }, meals: 4 };
   assert.deepEqual(diet.picks, ['omlet', 'losos', 'tost', 'nut']);
   diet.toggleAllergy('egg');
   const off = bannedFoods(diet.taste);
   assert.ok(!diet.meals.meals.some(meal => meal.items.some(x => off.has(x.food))));
-  coach.state.food.menu.picks = ['нет такого', 'losos', 'tost', 'nut'];
+  coach.state.food.week.days[diet.today] = ['нет такого', 'losos', 'tost', 'nut'];
   assert.equal(diet.meals.meals.length, 4);
   coach.state.eats = { allergy: ['неизвестный'], off: ['неизвестный'], mine: { losos: { potato: 'неизвестный' } } };
   assert.equal(diet.meals.meals.length, 4);

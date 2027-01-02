@@ -19,7 +19,7 @@ const { advice, direction, help, quiz, welcome } = await import('../js/screens/h
 const { maxes } = await import('../js/screens/maxes.js');
 const { profile, progress } = await import('../js/screens/me.js');
 const { ranks } = await import('../js/screens/ranks.js');
-const { menu } = await import('../js/screens/diet.js');
+const { menu, week } = await import('../js/screens/diet.js');
 const { chooseDiet, diets, eat, norm } = await import('../js/screens/eat.js');
 const { change, products } = await import('../js/screens/products.js');
 const { DISHES } = await import('../js/dishes.js');
@@ -84,6 +84,8 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
     for (const x of exercises.items) await show(x.id, exercise, { name: x.name, id: x.id });
     await show('Прогресс', progress);
     await show('Еда на сегодня', menu);
+    for (const day of [undefined, ...coach.diet.days]) await show(`Еда, день ${day}`, menu, { day });
+    await show('Меню на неделю', week);
     if (coach.diet.shown) await show('Питание', eat);
     if (coach.diet.food) await show('Моя норма', norm);
     if (coach.diet.on) await show('Диеты', diets);

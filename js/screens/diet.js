@@ -167,45 +167,104 @@ export const weightActions = {
 export function todayFood(coach) {
   const { diet } = coach;
   if (!diet.on) return '';
-  const { goal, split, training } = diet;
+  const { goal, split } = diet, training = diet.trains();
   return `<section class="band"><div class="in"><h2>Еда на сегодня</h2><div class="tiles small">${[[goal.kcal, 'ккал'], [`${goal.protein} г`, 'белка']].map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
     ${split ? `<p>${training ? 'День тренировки: углеводов больше.' : 'День отдыха: углеводов меньше.'}</p>` : ''}${diet.overdue ? `<p>${button('go', 'progress', 'Пора взвеситься', { cls: 'plain' })}: проверю, верная ли норма.</p>` : ''}
     <div>${button('go', 'menu', 'Что съесть')}</div></div></section>`;
 }
 
-// ---------- Экран «Еда на сегодня» ----------
-/** Какой сегодня день, если нормы у дней разные. */
-export const dayButtons = ({ split, training }) => split ? `<div class="pair" role="group" aria-label="Какой сегодня день">${button('kind', 'train', 'Тренировка', { pressed: training })}${button('kind', 'rest', 'Отдых', { pressed: !training })}</div>` : '';
+// ---------- Экраны «Еда на день» и «Меню на неделю» ----------
+const ON = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
+const weekday = (day, weekday = 'long') => new Date(timeOf(day)).toLocaleDateString('ru-RU', { weekday });
+/** Каким сегодня, завтра или средой зовём день. */
+const dayName = (day, today) => ['Сегодня', 'Завтра'][day - today] ?? capital(weekday(day));
+const dayTitle = (day, today) => `Еда на ${['сегодня', 'завтра'][day - today] ?? ON[new Date(timeOf(day)).getDay()]}`;
+const capital = text => text[0].toUpperCase() + text.slice(1);
+const tens = kcal => Math.round(kcal / 10) * 10;
+
+/** Какой это день, если нормы у дней разные. */
+export const dayButtons = (diet, day = diet.today) => {
+  if (!diet.split) return '';
+  const training = diet.trains(day);
+  return `<div class="pair" role="group" aria-label="Какой это день">${button('kind', 'train', 'Тренировка', { pressed: training })}${button('kind', 'rest', 'Отдых', { pressed: !training })}</div>`;
+};
+
+/** Семь дней в ряд: сегодня первым. */
+const strip = (diet, now) => `<div class="strip" role="group" aria-label="День">${diet.days.map(day => `<button type="button" data-do="day" data-v="${day}" aria-pressed="${day === now}" aria-label="${dayName(day, diet.today)}, ${dayText(day)}"><small>${weekday(day, 'short')}</small><b>${new Date(timeOf(day)).getDate()}</b></button>`).join('')}</div>`;
+
+/** День, который открыт. Приложение могли оставить на ночь: прошедший день заменяем сегодняшним. */
+const shownDay = ({ app, params }) => { const { days, today } = app.coach.diet; return days.includes(params.day) ? params.day : today; };
+
+/** Нормы нет, меню считать не из чего. */
+const noNorm = (app, title) => { const { shown } = app.coach.diet; return `${header(`${app.backButton()}<h1 tabindex="-1">${title}</h1><p>Чтобы собрать меню, мне нужно знать, сколько калорий тебе подходит. Расчёт включается во вкладке «Питание».</p>${button('go', shown ? 'eat' : 'profile', shown ? 'Открыть «Питание»' : 'Открыть профиль', { cls: 'go' })}`)}<main></main>`; };
+/** «2–8 января» или «30 декабря – 5 января». */
+const spanText = (from, to) => { const [a, b] = [from, to].map(day => dayText(day)), month = text => text.replace(/^\d+/, ''); return month(a) === month(b) ? `${parseInt(a)}–${b}` : `${a} – ${b}`; };
+const artOf = list => [...new Set(list)].filter(x => !x.startsWith('s-')).join(' ');
 
 export const menu = {
   tab: 'eat',
   sports: ({ app }) => app.coach.currentSport ? [app.coach.currentSport] : [],
 
-  render({ app }) {
+  render({ app, params }) {
     const { diet } = app.coach;
-    if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужно знать, сколько калорий тебе подходит. Расчёт включается во вкладке «Питание».</p>${button('go', diet.shown ? 'eat' : 'profile', diet.shown ? 'Открыть «Питание»' : 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
-    const day = diet.meals, limits = limitsText(diet), top = `${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1>${dayButtons(diet)}${numbers(diet.goal)}`;
+    if (!diet.on) return noNorm(app, 'Еда на сегодня');
+    const now = shownDay({ app, params }), day = diet.mealsOn(now), limits = limitsText(diet), top = `${app.backButton()}<h1 tabindex="-1">${dayTitle(now, diet.today)}</h1>${day ? strip(diet, now) : ''}${dayButtons(diet, now)}${numbers(diet.goalOn(now))}`;
     if (!day) return `${header(top)}<main><section class="band"><div class="in"><h2>Меню</h2>${noMenu(diet)}</div></section></main>`;
     const { meals, total, goal } = day, lack = shortage(total, goal);
-    return `${header(top)}<main data-art="${meals.map(x => x.art).filter(x => !x.startsWith('s-')).join(' ')}">
+    return `${header(top)}<main data-art="${artOf(meals.map(x => x.art))}">
       <section class="band"><div class="in"><h2>Меню</h2><p>${diet.diet ? `Диета: ${diet.diet.name}. ` : ''}Вес сырых и сухих продуктов. Нажми на продукт, чтобы заменить его или убрать.</p>
         <div class="meals">${meals.map((meal, i) => mealCard(meal, i, diet)).join('')}</div>
-        <p><b>Всего ${Math.round(total.kcal / 10) * 10} ккал:</b> белков ${Math.round(total.protein)} г, жиров ${Math.round(total.fat)} г, углеводов ${Math.round(total.carbs)} г.</p>
+        <p><b>Всего ${tens(total.kcal)} ккал:</b> белков ${Math.round(total.protein)} г, жиров ${Math.round(total.fat)} г, углеводов ${Math.round(total.carbs)} г.</p>
         ${lack.kcal || lack.protein ? `<p class="note">До нормы не хватает ${[lack.kcal && `${lack.kcal} ккал`, lack.protein && `${lack.protein} г белка`].filter(Boolean).join(' и ')}. ${meals.length < diet.mealChoices.at(-1) ? 'Замени одно из блюд или прибавь ещё один приём пищи.' : 'Замени одно из блюд или добери перекусом от себя.'}</p>` : ''}
-        <div>${button('shuffle', '', 'Собрать другой день')}</div></div></section>
+        <div class="row">${button('shuffle', '', 'Собрать другой день')}${button('week', '', 'Меню на неделю')}</div></div></section>
       <section class="band soft"><div class="in"><h2>Под тебя</h2><div class="facet"><h3>Сколько раз ешь</h3><div class="three" role="group" aria-label="Сколько раз ешь">${diet.mealChoices.map(n => button('meals', n, n, { pressed: n === meals.length })).join('')}</div></div>
         <div class="facet"><h3>Аллергии и нелюбимое</h3><p>${limits || 'Отметь, что тебе нельзя или не нравится: заменю в каждом блюде.'}</p><div>${button('go', 'products', 'Продукты и аллергены')}</div></div>
         <div>${button('go', 'diets', diet.diet ? 'Сменить диету' : 'Выбрать диету')}</div></div></section></main>`;
   },
 
   actions: {
-    kind: ({ app }, kind) => { app.coach.diet.choose(kind === 'train'); app.render(); },
-    swap: ({ app }, i) => { app.coach.diet.swap(+i); app.render(); },
-    shuffle: ({ app }) => { app.coach.diet.shuffle(); app.render(); },
-    meals: ({ app }, n) => { app.coach.diet.set({ meals: +n, menu: null }); app.render(); },
+    day: ({ app, params }, day) => { params.day = +day; return app.render(); },
+    week: ({ app, params }) => params.fromWeek ? app.back() : app.push('week'),
+    kind: (context, kind) => { context.app.coach.diet.choose(kind === 'train', shownDay(context)); return context.app.render(); },
+    swap: (context, i) => { context.app.coach.diet.swap(+i, shownDay(context)); return context.app.render(); },
+    shuffle: context => { context.app.coach.diet.shuffle(shownDay(context)); return context.app.render(); },
+    meals: ({ app }, n) => { app.coach.diet.set({ meals: +n }); return app.render(); },
     change: ({ app }, value) => { const [dish, food] = value.split('/'); return app.push('change', { dish, food }); },
-    restore: ({ app }, dish) => { app.coach.diet.restore(dish); app.render(); app.toast('Вернул обычный состав'); },
-    food: async ({ app }, id) => { await foods.load(); app.push('food', { id }); },
+    restore: async ({ app }, dish) => { app.coach.diet.restore(dish); await app.render(); app.toast('Вернул обычный состав'); },
+    food: async ({ app }, id) => { await foods.load(); return app.push('food', { id }); },
+  },
+};
+
+const dayCard = ({ day, goal, training, meals }, { today, split }) => `<button type="button" class="day-menu" data-do="day" data-v="${day}"><span class="name"><b>${dayName(day, today)}</b><small>${day - today < 2 ? `${weekday(day)}, ` : ''}${dayText(day)}</small></span>
+  ${split ? `<small class="load-of${training ? ' gym' : ''}">${training ? 'Тренировка' : 'Отдых'}<br>${goal.kcal} ккал</small>` : ''}
+  ${meals.map(({ name, title, art }) => `<span class="dish"><span class="thumb">${picture(art)}</span><span><small>${name}</small>${esc(title)}</span></span>`).join('')}</button>`;
+
+export const week = {
+  tab: 'eat',
+  sports: menu.sports,
+
+  render({ app }) {
+    const { diet } = app.coach, title = 'Меню на неделю';
+    if (!diet.on) return noNorm(app, title);
+    const list = diet.week, { split, days, goal } = diet, same = list?.every(x => x.goal.kcal === goal.kcal), top = `${app.backButton()}<h1 tabindex="-1">${title}</h1><p>${spanText(days[0], days.at(-1))}. Каждое утро добавляю следующий день.${diet.diet ? ` Диета: ${diet.diet.name}.` : ''}</p>`;
+    if (!list) return `${header(top)}<main><section class="band"><div class="in"><h2>Меню</h2>${noMenu(diet)}</div></section></main>`;
+    const cards = list.map(x => ({ ...x, meals: diet.dishesOf(x.picks) }));
+    return `${header(`${top}${same ? numbers(goal) : ''}`)}<main data-art="${artOf(cards[0].meals.map(x => x.art))}">
+      <section class="band"><div class="in"><h2>Семь дней</h2><p>Нажми на день: там граммы, рецепты и замены.${split ? ' Тренируешься в другой день? Открой его и поменяй, калории пересчитаю.' : ''}</p>
+        <div class="week-menu">${cards.map(x => dayCard(x, diet)).join('')}</div></div></section>
+      <section class="band soft"><div class="in"><h2>Не нравится?</h2><p>Одно блюдо можно заменить внутри дня. Или собери всю неделю заново.</p><div class="row">${button('another', '', 'Собрать другую неделю')}${button('go', 'products', 'Продукты и аллергены')}</div></div></section></main>`;
+  },
+
+  actions: {
+    day: ({ app }, day) => app.push('menu', { day: +day, fromWeek: true }),
+    async another({ app }) {
+      const { diet } = app.coach;
+      if (diet.touched && !await app.ask('Собрать заново?', 'Поменяю блюда во всех семи днях. То, что уже заменено в этой неделе, пропадёт. Аллергии и свои варианты блюд останутся.', 'Собрать', 'Оставить')) return;
+      diet.shuffleWeek();
+      await app.render();
+      scrollTo({ top: 0, behavior: 'smooth' });
+      app.toast('Вот другая неделя');
+    },
   },
 };
 
@@ -218,7 +277,7 @@ function howTo(dish, swaps) {
   return [dish.how && `${own ? '<b>Рецепт для обычного состава.</b> ' : ''}${dish.how}`, own && `<b>Замена.</b> ${own[0].toUpperCase()}${own.slice(1)}`].filter(Boolean).map(text => `<p class="mut">${text}</p>`).join('');
 }
 
-const mealCard = ({ name, dish, title, art, items, swaps, gone, traces, kcal, protein }, i, diet) => `<article class="meal"><span class="thumb">${picture(art)}</span><div><small class="mut">${name}</small><h3>${esc(title)}</h3><small>${Math.round(kcal / 10) * 10} ккал, белка ${Math.round(protein)} г</small></div>
+const mealCard = ({ name, dish, title, art, items, swaps, gone, traces, kcal, protein }, i, diet) => `<article class="meal"><span class="thumb">${picture(art)}</span><div><small class="mut">${name}</small><h3>${esc(title)}</h3><small>${tens(kcal)} ккал, белка ${Math.round(protein)} г</small></div>
   <ul>${items.map(x => part(dish, x)).join('')}</ul>${gone.length ? `<p class="off">Без этого: ${gone.map(food => button('change', `${dish.id}/${food}`, FOODS[food][0], { cls: 'plain' })).join(', ')}</p>` : ''}
   ${traces.length ? `<p class="trace">Возможны следы, проверь упаковку: ${traces.map(([food, keys]) => `${FOODS[food][0]} (${allergenNames(keys)})`).join(', ')}.</p>` : ''}${howTo(dish, swaps.filter(([, food]) => items.some(x => x.food === food)))}
   <div class="row">${button('swap', i, 'Другое блюдо')}${dish.card ? button('food', dish.card, 'Как готовить') : ''}${diet.isMine(dish.id) ? button('restore', dish.id, 'Обычный состав') : ''}</div></article>`;
