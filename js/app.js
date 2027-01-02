@@ -12,6 +12,7 @@ import { about, recommend, setup, weights } from './screens/start.js';
 import { plan, today } from './screens/today.js';
 import { report, summary } from './screens/report.js';
 import { past } from './screens/past.js';
+import { calendar } from './screens/calendar.js';
 import { catalog, list } from './screens/catalog.js';
 import { author, program } from './screens/program.js';
 import { base, exercise, person } from './screens/base.js';
@@ -24,7 +25,7 @@ import { warmup } from './screens/warmup.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, eat, norm, diets, menu, products, change, warmup, maxes, progress, profile };
+const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, calendar, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, eat, norm, diets, menu, products, change, warmup, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],
@@ -282,12 +283,18 @@ class App {
       this.store.save();
       return this.render();
     }
-    if (name === 'go') return ['plan', 'maxes', 'past', 'help', 'menu', 'norm', 'diets', 'products'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'go') return ['plan', 'maxes', 'past', 'calendar', 'help', 'menu', 'norm', 'diets', 'products'].includes(value) ? this.push(value) : this.open(value);
     if (name === 'base' && value === 'food' && this.coach.diet.shown) return this.push('eat');
     if (name === 'base') return this.push('base', { kind: value }); // сразу нужный раздел «Базы»
     if (name === 'hideTip') {
       this.coach.state.prefs.tip = false;
       this.store.save();
+      return this.render();
+    }
+    if (name === 'hideCalendar') {
+      this.coach.state.prefs.calendar = false;
+      this.store.save();
+      this.toast('Скрыл. Календарь открывается кнопкой под планом');
       return this.render();
     }
     if (name === 'exercise') return this.push('exercise', { name: value }); // название упражнения в любом плане

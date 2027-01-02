@@ -4,6 +4,7 @@ import { body, circuitHero, workOf } from '../body.js';
 import { plainDayTitle } from '../directions.js';
 import { thumb } from '../shapes.js';
 import { barPanel, button, dayTable, days, esc, explainSwitch, header, heaviest, picture, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
+import { forDay, weekStrip } from './calendar.js';
 import { todayFood } from './diet.js';
 import { outcome } from './past.js';
 import { phaseText } from '../words.js';
@@ -46,19 +47,19 @@ export const today = {
     if (day.items.length && !(body.sides && exercises.items.length)) pictures().then(() => app.refresh('today'), console.warn);
     const turn = cycle.week + cycle.day; // и на соседней неделе, и в соседний день герой другой
     const work = day.items.length && exercises.items.length ? workOf(day, { get: id => exercises.get(id), named: exerciseOf }, turn) : null;
-    const back = coach.comeback, lifts = heaviest(day.items, coach.maxes, coach.step);
+    const { next } = coach.schedule, back = coach.comeback, lifts = heaviest(day.items, coach.maxes, coach.step);
     const start = day.items.length ? button('report', '', 'Тренировка закончена', { cls: 'go' }) : button('skip', '', 'День отдыха прошёл', { cls: 'go' });
     const title = !day.items.length ? 'День отдыха' : explain ? plainDayTitle(program, day) : day.title;
     return `${header(`<div class="day-top"><div><p>${where}</p><h1 tabindex="-1"${title.length > LONG ? ' class="long"' : ''}>${esc(title)}</h1>${progressBar(share(current))}
           ${work ? `<p class="works">${work.names.join(', ')}</p>` : ''}</div>${day.items.length ? look(work, prefs.hero, exercises.items.length && !work, turn) : ''}</div>
         ${day.items.length ? '' : `<div class="hero">${picture('yoga', 'guest')}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
-        ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
+        ${back ? '' : weekStrip(coach)}${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
-      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${!explain && lifts.length ? `<div id="onbar" class="on-bar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : ''}${explain ? explainSwitch(coach) : ''}${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса дались очень тяжело. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach, pictureOf) + tableHelp([day]) + explainSwitch(coach)}</div></section>` : ''}
+      ${day.items.length ? `<section class="band"><div class="in"><h2>План на ${next ? forDay(next.date, coach.schedule.today) : 'сегодня'}</h2>${!explain && lifts.length ? `<div id="onbar" class="on-bar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : ''}${explain ? explainSwitch(coach) : ''}${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса дались очень тяжело. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach, pictureOf) + tableHelp([day]) + explainSwitch(coach)}</div></section>` : ''}
       ${tipBand(coach)}
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
         <p>${esc(program.goal)}. ${weeks(program.weeks.length)}, ${days(program.dpw)} в неделю.</p>
-        <div class="row">${button('go', 'plan', 'Весь план')}${button('details', program.key, 'О программе')}
+        <div class="row">${button('go', 'plan', 'Весь план')}${button('go', 'calendar', 'Календарь')}${button('details', program.key, 'О программе')}
         ${button('go', 'maxes', 'Мои максимумы')}${!day.items.length ? '' : button('skip', '', 'Пропустить день')}${button('change', '', 'Сменить программу')}</div></div></section>${todayFood(coach)}</main>`;
   },
 

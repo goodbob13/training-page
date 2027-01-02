@@ -4,6 +4,7 @@ import { sportOf, strengthLifts } from './catalog.js';
 import { Diet } from './diet.js';
 import { homeKey } from './home.js';
 import { recover } from './recover.js';
+import { Schedule } from './schedule.js';
 
 // Откуда взялся максимум
 export const ENTERED = 'entered', TESTED = 'tested', ESTIMATED = 'estimated', DERIVED = 'derived',
@@ -36,6 +37,7 @@ export class Coach {
     this.catalog = catalog;
     this.#clock = clock;
     this.diet = new Diet(this);
+    this.schedule = new Schedule(this);
   }
 
   now() { return this.#event?.at ?? this.#clock(); }

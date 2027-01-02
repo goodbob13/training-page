@@ -108,7 +108,7 @@ export class Diet {
   get line() { return smooth(this.weights); }
 
   // ---------- День ----------
-  get trainings() { return this.coach.current?.program.dpw ?? USUAL_TRAININGS[this.food.activity]; }
+  get trainings() { const { current, schedule } = this.coach; return (schedule.on ? schedule.days.length : current?.program.dpw) ?? USUAL_TRAININGS[this.food.activity]; }
   /** Нормы тренировочного дня и дня отдыха или null, если дни одинаковые. */
   get split() {
     if (!this.on || !this.divides || this.diet?.carbs) return null;
@@ -117,12 +117,12 @@ export class Diet {
   /** Делит ли человек дни сам или за него это делает диета. */
   get divides() { return this.food.split || !!this.diet?.swing; }
 
-  /** Сегодня тренировка? Как человек отметил, иначе по дневнику и плану. */
+  /** Сегодня тренировка? Как человек отметил, иначе по календарю, а без него по дневнику и плану. */
   get training() {
     const { today: chosen } = this.food;
     if (chosen?.[0] === this.today) return chosen[1];
-    const { current } = this.coach;
-    return this.#state.log.some(w => dayOf(w.finished) === this.today) || !!current?.day.items.length;
+    const { current, schedule } = this.coach;
+    return schedule.training ?? (this.#state.log.some(w => dayOf(w.finished) === this.today) || !!current?.day.items.length);
   }
   choose(training) { this.#save({ ...this.food, today: [this.today, training] }); }
 
