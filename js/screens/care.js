@@ -123,7 +123,7 @@ function mildView(coach, params) {
   const { zones, until } = params, plan = found(coach, params), ready = plan.filter(x => x.options.length), tests = plan.filter(x => x.test), rest = plan.filter(x => !x.options.length && !x.test), circuits = coach.care.circuits(zones, shelf);
   const count = ready.filter(x => pickOf(params, x.index) !== null).length + circuits.filter(x => x.swap).length, what = placesText(zones);
   const empty = !plan.length && !circuits.length;
-  return `<section class="band soft"><div class="in"><h2>${empty ? 'Сегодня менять нечего' : 'Сегодня сделаем мягче'}</h2>
+  return `<section class="band soft"><div class="in"><h2>${empty ? 'Сегодня менять нечего' : tests.length && !ready.length && !rest.length && !circuits.length ? 'Сегодня лучше подождать' : 'Сегодня сделаем мягче'}</h2>
       ${empty ? `<p>В этой тренировке нет упражнений, которые заметно нагружают ${what}.</p>` : ''}
       ${testNote(tests)}
       ${ready.length ? `<div class="swaps">${ready.map(x => swapCard(x, pickOf(params, x.index))).join('')}</div>` : ''}
@@ -132,7 +132,7 @@ function mildView(coach, params) {
       <div class="facet"><h3>Надолго?</h3><div class="pair" role="group" aria-label="На сколько">${button('until', 'no', 'Только сегодня', { pressed: !until })}${button('until', 'yes', 'Пока не пройдёт', { pressed: until })}</div>
         <p class="mut">${until ? 'Такие же замены поставлю и в следующих тренировках. Пройдёт, нажмёшь «Прошло», и план станет прежним.' : 'Перед следующей тренировкой спрошу, как дела.'}</p></div>
       ${button('save', '', count ? `Поменять ${plural(count, 'упражнение', 'упражнения', 'упражнений')}` : 'Запомнить', { cls: 'go' })}
-      <p class="mut">Пока вместо главного упражнения стоит замена, его максимум не растёт и не падает.</p></div></section>
+      ${ready.some(x => x.item.pct && pickOf(params, x.index) !== null) ? '<p class="mut">Пока вместо главного упражнения стоит замена, его максимум не растёт и не падает.</p>' : ''}</div></section>
     <section class="band"><div class="in"><h2>Как понять, что всё в порядке</h2><p>Оцени ощущения от 0 до 10, где 0 это ничего, а 10 это самая сильная боль.</p>
       <div class="scale"><div class="ok"><b>0–2</b><span>Можно продолжать</span></div><div class="mid"><b>3–4</b><span>Сбавь вес или закончи упражнение</span></div><div class="bad"><b>5+</b><span>Закончи тренировку</span></div></div>
       <p>Проверь себя и на следующее утро: если стало хуже, чем до тренировки, в следующий раз делай меньше.</p></div></section>
@@ -167,12 +167,14 @@ care.actions.rest = async ({ app, params }) => {
 export const careButton = ({ care: { record } }) => record ? '' : button('care', '', 'Что-то беспокоит');
 
 /** Плашка: что бережём сейчас или вопрос, как дела, если тренировка уже другая. */
-export function careBand({ care: { record, active, days: n, long } }) {
+export function careBand(coach) {
+  const { record, active, days: n, long } = coach.care;
   if (!record) return '';
   const { zones, feel } = record, what = placesText(zones), late = long ? `<p>Это длится уже ${days(n)}. Пора показаться врачу.</p>` : '';
+  const wait = active && exercises.items.length && coach.care.plan(zones, shelf).some(x => x.test) ? '<p><b>Проверку максимума отложи:</b> план подождёт, пока не пройдёт.</p>' : '';
   const html = !active ? `<h3>Как ${zones.length > 1 ? 'себя чувствуют' : 'сейчас'} ${placesText(zones, 'who')}?</h3><p>В прошлый раз ${feel === PAIN ? 'болело' : 'было неприятно'}. ${feel === PAIN ? 'Если ещё болит, сегодня это место не нагружай.' : 'Сейчас план обычный, без мягких замен.'}</p>${late}
       <div class="row">${button('careOver', '', 'Прошло', { cls: 'main' })}${button('care', '', 'Ещё беспокоит')}</div>`
-    : `<h3>${feel === PAIN ? `Сегодня без нагрузки на ${what}` : `Бережём ${what}`}</h3><p>${feel === PAIN ? 'Остальное делай, только если не болит совсем.' : 'Держи ощущения не выше 2 из 10. Стало хуже, остановись.'}</p>${late}
+    : `<h3>${feel === PAIN ? `Сегодня без нагрузки на ${what}` : `Бережём ${what}`}</h3><p>${feel === PAIN ? 'Остальное делай, только если не болит совсем.' : 'Держи ощущения не выше 2 из 10. Стало хуже, остановись.'}</p>${wait}${late}
       <div class="row">${button('careOver', '', 'Прошло')}${button('care', '', feel === PAIN ? 'Когда к врачу' : 'Изменить')}</div>`;
   return `<div class="note care">${html}</div>`;
 }
