@@ -156,6 +156,7 @@ body:not(.focus) .ask { min-height: calc(100vh - var(--nav) - var(--safe-bottom)
 .chart text { fill: var(--mut); font: 400 12px 'Golos Text', sans-serif; }
 .figure { display: grid; gap: 4px; }
 .figure .big { font-size: 32px; }
+.figure > svg + div { margin-top: 8px; }
 
 /* ---------- Меню внизу ---------- */
 #nav { position: fixed; inset: auto 0 0; z-index: 3; background: var(--soft); border-top: 1px solid #ffffff14; padding-bottom: var(--safe-bottom); }
@@ -390,6 +391,20 @@ main .tile img { height: 150px; }
 .win.calm { display: block; background: var(--card); padding: 14px 16px; }
 .win.calm img { float: right; height: 124px; margin: 0 -4px 4px 10px; }
 .win.calm p { margin-top: 8px; }
+/* Упражнение в «Прогрессе»: название и рекорд слева, маленький график справа */
+.tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
+.track { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 64px; padding: 10px 14px; border-color: transparent; border-radius: 14px; }
+.track b { font-weight: 600; overflow-wrap: anywhere; }
+.track small { color: var(--mut); opacity: 1; }
+.track small.up { color: var(--good); }
+.spark { width: 74px; text-align: right; }
+.spark svg { display: block; width: 74px; height: 30px; fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--link); stroke: none; }
+.records { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); gap: 12px 20px; }
+.records > div { line-height: 1.35; }
+.records small { display: block; margin-top: 2px; }
+.history li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.history small { display: block; }
 main .lifts > .figure { padding: 14px 16px; border-radius: 14px; background: var(--card); }
 
 /* ---------- Строки плана с картинками ---------- */
@@ -513,3 +528,43 @@ main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(-
 .scale .bad { border-color: var(--red); }
 .scale b { font: 800 26px/1 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
 .note.care { box-shadow: inset 4px 0 0 var(--gold); }
+
+/* ---------- Замена упражнения ---------- */
+.change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 2px; font-weight: 400; }
+.change small { color: var(--good); }
+.change .plain { min-height: 36px; font-size: 15px; font-weight: 400; color: var(--mut); }
+tr.skip .name, tr.skip .thumb { opacity: .55; }
+tr.skip .name { text-decoration: line-through; }
+.alts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; align-items: start; }
+.alt { border-radius: 14px; background: var(--card); overflow: hidden; }
+.alt > button { width: 100%; min-height: 64px; display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 10px 12px; border-color: transparent; background: none; text-align: left; }
+.alt.text > button { grid-template-columns: 1fr; }
+.alt.on { box-shadow: inset 0 0 0 2px var(--gold); }
+.alt > button[aria-pressed=true] { background: none; color: var(--ink); }
+.alt .thumb { width: 64px; height: 64px; border-radius: 10px; }
+.alt b { font-weight: 600; }
+.alt small { display: block; color: var(--mut); opacity: 1; }
+.alt .inside { display: grid; gap: 10px; padding: 2px 14px 14px; }
+.alt .terms { display: grid; gap: 8px; }
+.alt .terms button { width: 100%; text-align: center; }
+.alt .now { color: var(--good); }
+
+/* ---------- Разряды ---------- */
+.rank h3 { font-size: 28px; }
+.to-rank { display: grid; gap: 6px; max-width: 640px; }
+.to-rank .progress { height: 12px; border-radius: 6px; }
+.to-rank .progress i { border-radius: 6px; }
+.to-rank > div:last-child { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--mut); }
+.to-rank span:last-child { text-align: right; }
+.norms { list-style: none; padding: 0; display: grid; gap: 6px; max-width: 640px; }
+.norms li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 0; padding: 9px 14px; border: 2px solid transparent; border-radius: 12px; background: var(--card); }
+.norms li > span:last-child { text-align: right; }
+.norms b { display: block; font: 800 22px/1.15 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
+.norms small { display: block; line-height: 1.35; color: var(--mut); }
+.norms .up { color: var(--good); }
+/* Взятая норма: блин на штанге, остальные пока пустые, как недели в «Прогрессе» */
+.norms i { width: 26px; height: 26px; border: 2px dashed #5b6c88; border-radius: 50%; }
+.norms .done i { border: 8px solid var(--red); background: #cfd8e4; }
+.norms .next { border-color: var(--gold); }
+.norms .next i { border-color: var(--gold); }
+.cats button { min-width: 58px; text-align: center; }

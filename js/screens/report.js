@@ -79,6 +79,7 @@ const askView = ({ app, params }, day) => header(`${top(app)}<div class="hero">$
 function listView({ app, params }, day) {
   const coach = coachOf({ app, params });
   const line = (item, i) => {
+    if (item.skip) return `<div class="check"><p class="mut">${esc(item.name)}: сегодня не делаем</p></div>`;
     const mark = params.marks[i];
     return `<div class="check${mark ? ' on' : ''}">${button('mark', i, `<b>${esc(item.metcon ? `Комплекс. ${item.metcon.label}` : item.name)}</b><small>${planText(item, coach)}</small>`, { pressed: !!mark })}
       ${mark ? `<div class="pair">${button('kind', `${i}:${MISSED}`, item.metcon ? 'Не до конца' : 'Меньше повторов или веса', { pressed: mark === MISSED })}${button('kind', `${i}:${SKIPPED}`, 'Пропущено', { pressed: mark === SKIPPED })}</div>
@@ -192,7 +193,7 @@ function joined(first = [], second) {
 
 /** Веса подсобки и результаты комплексов: по ним подсказываем вес в следующий раз. */
 function extras(coach, { items, answer: { marks, values } }) {
-  const wanted = items.map((item, i) => ({ item, i })).filter(({ item, i }) => !marks[i] && (item.metcon || item.reps.includes('+') || (!usesMax(item) && !item.kind && !isTimed(item))));
+  const wanted = items.map((item, i) => ({ item, i })).filter(({ item, i }) => !marks[i] && !item.skip && (item.metcon || item.reps.includes('+') || (!usesMax(item) && !item.kind && !isTimed(item))));
   if (!wanted.length) return '';
   const line = ({ item, i }) => {
     if (item.metcon) return `<div class="lift"><h3>${esc(item.metcon.label || 'Комплекс')}</h3>${fields(values, i, ['score'], { score: coach.lastScore(item.metcon) ? `прошлый раз ${coach.lastScore(item.metcon)}` : { rounds: '5+12', time: '8:34' }[item.metcon.score] ?? '' })}</div>`;

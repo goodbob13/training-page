@@ -1,19 +1,21 @@
 // Вкладки «Прогресс» и «Профиль».
 import { BENCHMARKS, LIMITS, STRENGTH, born } from '../domain.js';
 import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, lower, maxText, more, num, picture, plural, read, weekBar } from '../ui.js';
-import { MISSED, SKIPPED, tonnage } from '../coach.js';
+import { exercises } from '../base.js';
+import { tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
+import { rankCard } from './ranks.js';
+import { lineChart, liftLink, trackActions, trackInput, trackedLifts, tracksSection, workText } from './track.js';
 import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
-
-const shortDate = at => new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 
 // ---------- Прогресс ----------
 export const progress = {
   tab: 'progress',
+  ready: () => exercises.load().catch(error => console.warn(error)), // без базы просто не сложатся разные названия упражнений
   sports: ({ app }) => [app.coach.pastSport].filter(Boolean),
 
-  render({ app, params }) {
-    const { coach } = app, { log, history, maxes } = coach.state, { current } = coach;
+  render(context) {
+    const { app, params } = context, { coach } = app, tracked = trackedLifts(coach), { log, history, maxes } = coach.state, { current } = coach;
     const editable = new Set(coach.pastDays.map(x => x.id));
     const lifts = [...STRENGTH, ...BENCHMARKS].filter(x => maxes[x]).sort((a, b) => !!current?.program.maxes.includes(b) - !!current?.program.maxes.includes(a));
     const tiles = [[log.length, plural(log.length, 'тренировка', 'тренировки', 'тренировок').split('\u00a0')[1]], [coach.countWorkouts(7), 'за 7 дней']];
@@ -22,13 +24,16 @@ export const progress = {
         ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
         ${changes(coach.gains)}`)}<main>
       ${weightSection(coach)}${togetherSection(coach)}
-      <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
-        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
+      <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [], tracked)).join('')}</div>`
+        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}
+        ${rankCard(coach)}</div></section>
+      ${tracksSection(context, lifts)}
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
   },
 
-  actions: { ...weightActions, fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
+  on: { input: trackInput },
+  actions: { ...weightActions, ...trackActions, fix: ({ app }, id) => app.push('report', { edit: +id }), more: ({ app, params }) => { params.shown = (params.shown ?? 10) + 20; app.render(); } },
 };
 
 const gainText = list => list.map(([lift, gain]) => `${lower(LIFT[lift])} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))}\u00a0кг`).join(', ');
@@ -42,20 +47,8 @@ function changes(gains) {
     : 'Так бывает, и веса в программе я уже пересчитал. Высыпайся, не забывай про белок и отдыхай между подходами столько, сколько в плане. Тяжело уже не первую неделю? Возьми лишний день отдыха.'}</p></div>` : ''}`;
 }
 
-/** Линия расчётного максимума. Точка под пальцем показывает значение и дату. */
-function chart(lift, history) {
-  const points = history.slice(-40), last = points.at(-1);
-  if (!last) return '';
-  const values = points.map(p => p[1]), low = Math.min(...values), high = Math.max(...values), span = high - low || high * 0.1 || 1;
-  const from = points[0][0], time = last[0] - from || 1;
-  const place = points.map(([at, value], i) => [6 + (at - from) / time * 288, 78 - (high === low ? 0.5 : (value - low) / span) * 64, i]);
-  const line = place.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
-  const [x, y] = place.at(-1), first = maxText(lift, values[0]), now = maxText(lift, last[1]);
-  return `<figure class="figure" style="margin:0"><h3>${LIFT[lift]}</h3><div class="load"><span class="big">${now}</span><small class="mut" data-tip>${first === now ? `с ${shortDate(from)}` : `было ${first}, ${shortDate(from)}`}</small></div>
-    ${points.length < 2 ? '' : `<svg class="chart" viewBox="0 0 300 100" role="img" aria-label="${LIFT[lift]}: ${first}, затем ${now}" data-chart="${esc(JSON.stringify(place.map(([px, py, i]) => [+px.toFixed(1), +py.toFixed(1), `${maxText(lift, points[i][1])}, ${shortDate(points[i][0])}`])))}">
-    <line class="base" x1="6" x2="294" y1="86" y2="86"/><path class="line" d="${line}"/><circle class="dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"/>
-    <text x="6" y="98">${shortDate(from)}</text>${shortDate(from) !== shortDate(last[0]) ? `<text x="294" y="98" text-anchor="end">${shortDate(last[0])}</text>` : ''}</svg>`}</figure>`;
-}
+/** График максимума и переход ко всем подходам этого движения. */
+const chart = (lift, history, tracked) => history.length ? lineChart(LIFT[lift], history.slice(-40), value => maxText(lift, value), liftLink(tracked, lift)) : '';
 
 /** Ведёт точку графика за пальцем или мышью. */
 export function traceChart(event) {
@@ -76,18 +69,6 @@ function entry(w, editable) {
   return `<details class="note"><summary>${date(w.finished)}. ${esc(w.title)}</summary><p class="mut">Неделя ${w.week + 1}, день ${w.day + 1}${facts && `. ${facts}`}</p><ul class="list">
     ${w.work.map(x => `<li>${esc(x[0])}: ${workText(x)}</li>`).join('')}
     ${w.scores.map(([, result, rpe]) => `<li>Комплекс${result ? `: ${esc(result)}` : ''}${rpe ? `, тяжесть ${rpe} из 10` : ''}</li>`).join('')}</ul>${editable ? `<div>${button('fix', w.id, 'Исправить отчёт')}</div>` : ''}</details>`;
-}
-
-/** «105 кг, 5 × 5». Одинаковые подходы складываем, не по плану помечаем. */
-function workText([, , , sets, mark, planned]) {
-  if (mark === SKIPPED) return 'пропущено';
-  const groups = [];
-  for (const [weight, reps] of sets) {
-    const last = groups.at(-1);
-    if (last && last.weight === weight && last.reps === reps) last.count++; else groups.push({ weight, reps, count: 1 });
-  }
-  const text = groups.map(({ weight, reps, count }) => [weight && `${num(weight)} кг`, reps === null ? !weight && 'сделано' : `${count} × ${planned ? esc(planned) : reps}`].filter(Boolean).join(', ')).join('; ');
-  return mark === MISSED ? `не по плану${text ? `, вышло ${text}` : ''}` : text;
 }
 
 // ---------- Профиль ----------
