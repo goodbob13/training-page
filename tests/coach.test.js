@@ -255,3 +255,26 @@ test('число дней, под которое у цели нет програ
   const { days, dayCounts, matches } = coach.recommend();
   assert.deepEqual([days, dayCounts, matches.length > 0], [null, [4], true]);
 });
+
+test('стёртый посреди цикла максимум заменяет прикидка, и прошлые дни исправляются как раньше', () => {
+  const { coach, clock } = start('pl_general_int_classic', BIG), day = () => { clock.now += 2 * 864e5; }, last = () => coach.state.history.squat.at(-1)[1];
+  coach.report({ id: clock.now });
+  day();
+  coach.eraseMax('squat');
+  const { value, source } = coach.state.maxes.squat;
+  assert.equal(source, 'estimated');
+  assert.ok(value < 150);
+  assert.ok(Math.abs(last() - value) < 0.01);
+  assert.ok(!coach.gains.some(([lift]) => lift === 'squat'));
+  coach.report({ id: clock.now });
+  const before = structuredClone(diary(coach.state)), [first] = coach.pastDays;
+  coach.amend(first.id, first);
+  assert.deepEqual(diary(coach.state), before);
+  day();
+  coach.eraseMax('bench'); // стёр и сразу ввёл: прикидка в истории не нужна
+  coach.enterMax('bench', 105);
+  assert.equal(coach.state.history.bench.filter(([at]) => at >= clock.now).length, 1);
+  const typed = structuredClone(diary(coach.state));
+  coach.amend(first.id, first);
+  assert.deepEqual(diary(coach.state), typed);
+});

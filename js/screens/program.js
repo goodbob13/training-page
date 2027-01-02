@@ -4,7 +4,7 @@ import { LEVEL_SHORT, LIFT, barPanel, button, clock, dayTable, days, esc, half, 
 import { authorsOf, sportOf } from '../catalog.js';
 import { plainProgram } from '../directions.js';
 import { muscleText, phaseText } from '../words.js';
-import { mistake } from './maxes.js';
+import { erasedText, mistake } from './maxes.js';
 import { choose } from './start.js';
 
 const FIELD = { squat: 'Присед, кг', bench: 'Жим лёжа, кг', deadlift: 'Становая, кг', ohp: 'Жим стоя, кг', front_squat: 'Фронтальный присед, кг',
@@ -44,8 +44,8 @@ export const program = {
     input(context, field) {
       const lift = field.dataset.max;
       if (!lift) return;
-      const value = readMax(lift, field.value);
-      context.params.typed = value ? { [lift]: value } : {};
+      const value = readMax(lift, field.value), erased = !field.value.trim() && field.defaultValue;
+      context.params.typed = value ? { [lift]: value } : erased ? { [lift]: context.app.coach.guessMax(lift).value } : {}; // стёр свою цифру: считаем от прикидки
       redraw(context);
     },
     /** Записываем, когда человек закончил набирать: иначе от «100», стёртого до «10», остался бы максимум 10 кг. */
@@ -55,9 +55,14 @@ export const program = {
       params.typed = null;
       const value = typed[lift], text = field.value.trim();
       if (text === field.defaultValue) return redraw(context); // вернул как было
-      if (value) { app.coach.enterMax(lift, value); field.defaultValue = text; } else {
+      if (!text) {
+        app.coach.eraseMax(lift);
+        field.defaultValue = '';
+        field.placeholder = hint(app.coach.maxInfo(lift).value, lift);
+        app.toast(erasedText(app.coach, lift));
+      } else if (value) { app.coach.enterMax(lift, value); field.defaultValue = text; } else {
         field.value = field.defaultValue;
-        if (text) app.toast(mistake(lift));
+        app.toast(mistake(lift));
       }
       redraw(context);
     },
@@ -125,16 +130,18 @@ function weekPlan(context, p) {
   return `<p class="mut">Неделя ${number + 1}. ${esc(phaseText(week.phase))}</p>` + week.days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}</h3>${warmupButton(p, number, i)}${dayTable(day, maxes, coach.step)}</div>`).join('') + tableHelp(week.days);
 }
 
-const knownText = (coach, p, typed) => p.maxes.map(x => [x, typed?.[x] ?? coach.maxInfo(x).value]).filter(([, value]) => value)
+const knownText = (coach, p, typed) => p.maxes.map(x => [x, typed && x in typed ? typed[x] : coach.maxInfo(x).value]).filter(([, value]) => value)
   .map(([x, value]) => `${LIFT[x].toLowerCase()} ${maxText(x, value)}`).join(', ') || 'пока не введены';
+
+const maxField = (lift, value) => !value ? '' : isTime(lift) ? clock(value) : num(isReps(lift) ? Math.round(value) : half(value));
+const hint = (value, lift) => value ? `≈ ${maxField(lift, value)}` : '';
 
 function maxFields(coach, p) {
   if (!p.maxes.length) return '';
   const field = lift => {
     const known = coach.state.maxes[lift], { value } = coach.maxInfo(lift);
-    const text = !value ? '' : isTime(lift) ? clock(value) : num(isReps(lift) ? Math.round(value) : half(value));
     const mine = known && !['estimated', 'derived'].includes(known.source);
-    return `<label>${FIELD[lift]}<input data-max="${lift}" inputmode="${isTime(lift) ? 'text' : 'decimal'}" autocomplete="off" value="${mine ? text : ''}" placeholder="${text ? `≈ ${text}` : ''}"></label>`;
+    return `<label>${FIELD[lift]}<input data-max="${lift}" inputmode="${isTime(lift) ? 'text' : 'decimal'}" autocomplete="off" value="${mine ? maxField(lift, value) : ''}" placeholder="${hint(value, lift)}"></label>`;
   };
   return `<details class="more" data-open="maxes"><summary><span>${p.sport === 'hm' ? 'Повторы' : 'Веса'} посчитаны от максимумов: <span id="known">${esc(knownText(coach, p))}</span>. Изменить</span></summary>
     <div class="inside"><div class="fields">${p.maxes.map(field).join('')}</div></div></details>`;
