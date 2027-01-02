@@ -18,6 +18,7 @@ const { author, catalog: shop, list, program } = await Promise.all(['catalog', '
 const { advice, direction, help, quiz, welcome } = await import('../js/screens/help.js');
 const { maxes } = await import('../js/screens/maxes.js');
 const { profile, progress } = await import('../js/screens/me.js');
+const { ranks } = await import('../js/screens/ranks.js');
 const { menu } = await import('../js/screens/diet.js');
 const { chooseDiet, diets, eat, norm } = await import('../js/screens/eat.js');
 const { change, products } = await import('../js/screens/products.js');
@@ -85,6 +86,7 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
     await show('Продукты и аллергены', products);
     for (const { id, items } of Object.values(DISHES)) for (const { food: x } of items) await show(`${id}: ${x}`, change, { dish: id, food: x });
     await show('Максимумы', maxes);
+    for (const event of ['total', 'bench']) for (const top of [undefined, '53', '84', 'open']) await show(`Разряды, ${event}`, ranks, { event, top });
     assert.match(await show('Профиль', profile), />Профиль</);
   });
 
