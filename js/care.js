@@ -1,6 +1,6 @@
 // «Бережём колено»: что человека беспокоит, какие упражнения это задевает и чем их пока сменить.
 // Правила нагрузки лежат в js/joints.js, сами замены ставит coach.swap() из js/coach.js.
-import { CIRCUIT_CARE, ZONES, gentle, gentler, milder, strained } from './joints.js';
+import { CIRCUIT_CARE, ZONES, gentle, gentler, milder, reasonFor, strained } from './joints.js';
 import { circuitSwap, lockAt, misfit, planName, swapDay, swapsAt } from './swap.js';
 import { exercisesOf } from './warmup.js';
 
@@ -134,6 +134,17 @@ export class Care {
       if (to) picked.set(from, to);
     }
     return [...[...picked].map(([from, to]) => entry(from, to)), ...circuits.values()];
+  }
+
+  /** День, где под нашими заменами стоит совет, чем они мягче: иначе он остался бы только на экране выбора. */
+  advise(day, shelf) {
+    const mine = new Map(this.coach.swaps.filter(ours).map(x => [x.from, x])), { zones } = this.record ?? {};
+    if (!mine.size || !zones) return day;
+    return { ...day, items: day.items.map(item => {
+      const swap = item.metcon || item.skip ? null : mine.get(item.swapped), x = swap && shelf.named(item.name);
+      const tip = !x ? '' : swap.share && item.share ? milder(x.id, zones) : zones.map(zone => reasonFor(zone, x.id)).find(Boolean);
+      return tip ? { ...item, tip } : item;
+    }) };
   }
 
   /** Прошло: программа снова прежняя. */

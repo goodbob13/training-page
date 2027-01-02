@@ -63,6 +63,17 @@ test('«Пока не пройдёт» меняет и следующие тре
   }
 });
 
+test('совет, чем замена мягче, остаётся в плане дня', () => {
+  const [program, week, day] = findDay(lift('Присед')), { coach } = standing(program, week, day), before = coach.current.day;
+  const { index, options } = coach.care.plan(['knee'], shelf).find(x => x.from === 'Присед');
+  for (const option of options) {
+    coach.care.start({ zones: ['knee'], feel: MILD, picks: { [index]: option } }, shelf);
+    assert.equal(coach.care.advise(coach.current.day, shelf).items[index].tip, option.why);
+  }
+  coach.care.finish();
+  assert.equal(coach.care.advise(before, shelf), before);
+});
+
 test('«Болит» убирает упражнения только сегодня', () => {
   const [program, week, day] = findDay(lift('Присед')), { coach } = standing(program, week, day);
   coach.care.start({ zones: ['knee'], feel: PAIN, until: true }, shelf);

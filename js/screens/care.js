@@ -163,6 +163,8 @@ care.actions.rest = async ({ app, params }) => {
 };
 
 // ---------- На экране «Сегодня» ----------
+/** План дня с советами под мягкими заменами. */
+export const advised = ({ care }, day) => exercises.items.length ? care.advise(day, shelf) : day;
 /** Неброская кнопка рядом с разминкой. Пока что-то отмечено, вместо неё стоит плашка. */
 export const careButton = ({ care: { record } }) => record ? '' : button('care', '', 'Что-то беспокоит');
 

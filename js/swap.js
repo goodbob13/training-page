@@ -579,7 +579,7 @@ function circuitChoices(program, item) {
 export const lockAt = (program, item) => lockOf(program, item, program.sport === 'hm' ? { id: '', area: '' } : moveOf(item.name))?.lock ?? null;
 
 /** Название упражнения x из «Базы», под которым его понимает подстановка, или null, если в этой программе оно невозможно. */
-export const planName = (program, x) => program.sport === 'hm' ? x.plan.find(name => program.shelf.moves[name]) ?? null : [x.name, ...x.plan].find(name => moveOf(name)?.id === x.id) ?? null;
+export const planName = (program, x) => program.sport === 'hm' ? x.plan.find(name => program.shelf.moves[name]) ?? null : MOVES[x.id] ? nameIn(program.sport, MOVES[x.id]) : null;
 
 /** Почему упражнение name не встанет на место item, или null. */
 export function misfit(program, day, item, name) {
