@@ -4,6 +4,7 @@ import { LEVEL, LIFT, baseTip, button, date, esc, explainSwitch, header, lower, 
 import { exercises } from '../base.js';
 import { tonnage } from '../coach.js';
 import { togetherSection, weightActions, weightSection } from './diet.js';
+import { rankCard } from './ranks.js';
 import { lineChart, liftLink, trackActions, trackInput, trackedLifts, tracksSection, workText } from './track.js';
 import { EXPERIENCE, aboutEvents, aboutFields, missing, saveAbout, sinceMonths } from './start.js';
 
@@ -24,7 +25,8 @@ export const progress = {
         ${changes(coach.gains)}`)}<main>
       ${weightSection(coach)}${togetherSection(coach)}
       <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [], tracked)).join('')}</div>`
-        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>
+        : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}
+        ${rankCard(coach)}</div></section>
       ${tracksSection(context, lifts)}
       <section class="band soft"><div class="in"><h2>Дневник</h2>${log.length ? log.slice(-(params.shown ?? 10)).reverse().map(w => entry(w, editable.has(w.id))).join('')
         + (log.length > (params.shown ?? 10) ? `<div>${button('more', '', 'Показать ещё')}</div>` : '') : '<p>Закончи первую тренировку, и она появится здесь.</p>'}</div></section></main>`;
