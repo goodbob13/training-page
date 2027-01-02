@@ -1,6 +1,6 @@
 // Первый экран и помощь с выбором. Кто знает направление, сразу идёт к программам, остальным поможет «Не знаю, что выбрать».
 import { DIRECTIONS, QUESTIONS, advise, enough } from '../directions.js';
-import { SPORT, ask, button, face, header, portrait } from '../ui.js';
+import { SPORT, ask, button, face, header, picture, portrait } from '../ui.js';
 
 const choices = (action, list) => list.map(([key, title, text]) => SPORT[key]
   ? button(action, key, `${portrait(key)}<span><b>${title}</b><small>${text}</small></span>`, { cls: 'way' })
@@ -28,7 +28,7 @@ export const welcome = {
 
 export const help = {
   focus: true,
-  render: ({ app }) => ask(`${app.backButton()}<h1 tabindex="-1">Какая у тебя цель?</h1><div class="answers">${choices('pick', each((key, x) => [key, ...x.goal]))}
+  render: ({ app }) => ask(`<div class="coach"><div>${app.backButton()}<h1 tabindex="-1">Какая у тебя цель?</h1></div>${picture('trener', 'guest')}</div><div class="answers">${choices('pick', each((key, x) => [key, ...x.goal]))}
     ${button('quiz', '', 'Пока без цели<small>Подберу по трём вопросам</small>', { cls: 'help' })}</div>`),
   actions: { pick, quiz: ({ app }) => app.push('quiz', { answers: [] }) },
 };

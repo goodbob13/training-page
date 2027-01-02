@@ -1,9 +1,9 @@
 // Вкладка «Сегодня»: день перед тренировкой, план цикла и итоги.
 import { exerciseOf, exercises } from '../base.js';
-import { body, workOf } from '../body.js';
+import { body, circuitHero, workOf } from '../body.js';
 import { plainDayTitle } from '../directions.js';
 import { thumb } from '../shapes.js';
-import { barPanel, button, dayTable, days, esc, explainSwitch, face, header, heaviest, picture, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
+import { barPanel, button, dayTable, days, esc, explainSwitch, header, heaviest, picture, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
 import { todayFood } from './diet.js';
 import { outcome } from './past.js';
 import { phaseText } from '../words.js';
@@ -27,9 +27,9 @@ const pictures = () => Promise.all([exercises.load(), body.load()]);
 /** Картинка упражнения. Пока не загрузилась или её нет, место остаётся пустым, чтобы строки не прыгали. */
 const pictureOf = item => { const x = exerciseOf(item.name); return x ? thumb(x) : '<span class="thumb"></span>'; };
 /** Рисунок дня: карта мышц или герой, нажатие меняет одно на другое. Мышцы дня неизвестны (например, день старта)? Просто герой. */
-const look = (work, hero, unknown) => work && body.sides
+const look = (work, hero, unknown, turn) => work && body.sides
   ? button('look', '', `${hero ? picture(work.hero, work.hero === 'turnik' ? 'hang' : '') : body.map(work.muscles)}<span class="hint">${hero ? 'Показать мышцы' : 'Показать героя'}</span>`, { cls: `look${hero ? ' on' : ''}` })
-  : `<span class="look">${unknown ? picture('krossfit') : ''}</span>`;
+  : `<span class="look">${unknown ? picture(circuitHero(turn)) : ''}</span>`;
 
 export const today = {
   tab: 'today',
@@ -44,13 +44,14 @@ export const today = {
     const { cycle, program, day } = current, week = program.weeks[cycle.week];
     const where = explain && day.items.length ? place(current) : `Неделя ${cycle.week + 1} из ${program.weeks.length}, день ${cycle.day + 1}. ${esc(phaseText(week.phase))}`;
     if (day.items.length && !(body.sides && exercises.items.length)) pictures().then(() => app.refresh('today'), console.warn);
-    const work = day.items.length && exercises.items.length ? workOf(day, { get: id => exercises.get(id), named: exerciseOf }) : null;
+    const turn = cycle.week + cycle.day; // и на соседней неделе, и в соседний день герой другой
+    const work = day.items.length && exercises.items.length ? workOf(day, { get: id => exercises.get(id), named: exerciseOf }, turn) : null;
     const back = coach.comeback, lifts = heaviest(day.items, coach.maxes, coach.step);
     const start = day.items.length ? button('report', '', 'Тренировка закончена', { cls: 'go' }) : button('skip', '', 'День отдыха прошёл', { cls: 'go' });
     const title = !day.items.length ? 'День отдыха' : explain ? plainDayTitle(program, day) : day.title;
     return `${header(`<div class="day-top"><div><p>${where}</p><h1 tabindex="-1"${title.length > LONG ? ' class="long"' : ''}>${esc(title)}</h1>${progressBar(share(current))}
-          ${work ? `<p class="works">${work.names.join(', ')}</p>` : ''}</div>${day.items.length ? look(work, prefs.hero, exercises.items.length && !work) : ''}</div>
-        ${day.items.length ? '' : `<div class="hero">${face(app.festive)}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
+          ${work ? `<p class="works">${work.names.join(', ')}</p>` : ''}</div>${day.items.length ? look(work, prefs.hero, exercises.items.length && !work, turn) : ''}</div>
+        ${day.items.length ? '' : `<div class="hero">${picture('yoga', 'guest')}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
         ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
       ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${!explain && lifts.length ? `<div id="onbar" class="on-bar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : ''}${explain ? explainSwitch(coach) : ''}${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса дались очень тяжело. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach, pictureOf) + tableHelp([day]) + explainSwitch(coach)}</div></section>` : ''}

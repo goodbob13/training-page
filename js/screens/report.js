@@ -4,7 +4,7 @@ import { sportOf } from '../catalog.js';
 import { LIMITS, isTimed, repRange, usesMax, workingWeight } from '../domain.js';
 import { outcome } from './past.js';
 import { EASY, HARD, MISSED, SKIPPED } from '../coach.js';
-import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, more, num, plural, read } from '../ui.js';
+import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, more, num, picture, plural, read } from '../ui.js';
 
 const EFFORT = [[EASY, 'Легко'], ['', 'Нормально'], [HARD, 'На пределе']];
 
@@ -139,11 +139,12 @@ export const summary = {
   render({ app, params }) {
     const { coach } = app, s = params.summary, program = coach.catalog.get(s.program), next = coach.current, done = s.sets || s.rounds;
     const title = params.edited ? 'Отчёт исправлен' : s.cycleFinished ? 'Программа пройдена!' : done ? s.missed.length ? 'Записано' : 'Отлично, план выполнен!' : s.weekClosed === null ? 'День пропущен' : `Неделя ${s.weekClosed + 1} пройдена`;
+    const guest = params.edited ? '' : s.cycleFinished ? 'bogatyr' : s.weekClosed === null ? '' : 'yoga'; // кто поздравляет
     const where = program.sport === 'hm' ? 'поднято' : 'на штанге', tonnes = Number((s.tonnage / 1000).toFixed(1));
     const tiles = [[s.sets, word(s.sets, 'подход', 'подхода', 'подходов')], [s.rounds, word(s.rounds, 'комплекс', 'комплекса', 'комплексов')],
       [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} ${where}` : `тонны ${where}`]].filter(([value]) => value);
     const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' });
-    return `${header(`<div class="hero">${face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
+    return `${header(`<div class="hero">${guest ? picture(guest, 'guest') : face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
         ${tiles.length ? `<div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>` : ''}
         ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b></p>${button('go', 'today', 'Готово', { cls: 'go' })}` : params.edited ? button('go', 'today', 'Готово', { cls: 'go' }) : ''}`)}<main>
       ${params.edited ? block(s.shifts.length ? 'Максимумы пересчитаны' : 'Максимумы не изменились', s.shifts.length ? `<ul class="list">${s.shifts.map(x => changeLine({ ...x, reason: 'с учётом правки' })).join('')}</ul>` : '<p>Веса следующих тренировок остаются прежними.</p>') : ''}

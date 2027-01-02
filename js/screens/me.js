@@ -21,7 +21,7 @@ export const progress = {
     const gains = coach.gains.map(([lift, gain]) => `${LIFT[lift]} ${gain > 0 ? '+' : '−'}${num(Math.abs(gain).toFixed(1))} кг`);
     return `${header(`<h1 tabindex="-1">Прогресс</h1><div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>
         ${current ? weekBar(current.cycle.week, current.program.weeks.length) : ''}
-        ${gains.length ? `<div class="win"><p>С начала программы твой максимум изменился: ${gains.join(', ')}.</p>${picture('medved')}</div>` : ''}`)}<main>
+        ${gains.length ? `<div class="win"><p>С начала программы твой максимум изменился: ${gains.join(', ')}.</p>${picture('lev')}</div>` : ''}`)}<main>
       ${weightSection(coach)}${togetherSection(coach)}
       <section class="band"><div class="in"><h2>Мои максимумы</h2><p>Максимум это самый большой вес, который ты можешь поднять один раз. От него я считаю веса в программе.</p><div>${button('go', 'maxes', lifts.length ? 'Изменить максимумы' : 'Ввести максимумы', { cls: 'main' })}</div>${lifts.length ? `<div class="lifts">${lifts.map(x => chart(x, history[x] ?? [])).join('')}</div>`
         : `<p>Пока пусто. Введи максимумы или начни программу, и здесь появятся графики.</p>`}</div></section>

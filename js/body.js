@@ -3,21 +3,22 @@
 import { loadJson } from './load.js';
 import { exercisesOf } from './warmup.js';
 
-// Группа: как её назвать, какие мышцы базы в неё входят, кто из героев её тренирует
+const LEGS = ['medved', 'nosorog', 'bogatyr'], PULL = ['paver', 'gorilla'], CIRCUITS = ['krossfit', 'shtangistka'];
+// Группа: как её назвать, какие мышцы базы в неё входят, кто из героев её тренирует. Герои меняются от недели к неделе
 const GROUPS = {
-  back: ['спина', ['lats', 'upperback', 'traps'], 'turnik'],
-  chest: ['грудь', ['chest'], 'brusya'],
-  shoulders: ['плечи', ['frontdelt', 'sidedelt', 'reardelt'], 'krossfit'],
-  biceps: ['бицепс', ['biceps'], 'bodibilder'],
-  triceps: ['трицепс', ['triceps'], 'brusya'],
-  forearms: ['предплечья', ['forearms'], 'turnik'],
-  quads: ['бёдра спереди', ['quads'], 'medved'],
-  glutes: ['ягодицы', ['glutes'], 'medved'],
-  hams: ['бёдра сзади', ['hams'], 'medved'],
-  adductors: ['бёдра изнутри', ['adductors'], 'medved'],
-  calves: ['икры', ['calves', 'shins'], 'skakalka'],
-  lowback: ['поясница', ['lowback'], 'paver'],
-  abs: ['пресс', ['abs', 'obliques'], 'skakalka'],
+  back: ['спина', ['lats', 'upperback', 'traps'], ['turnik', 'gorilla']],
+  chest: ['грудь', ['chest'], ['brusya', 'silach']],
+  shoulders: ['плечи', ['frontdelt', 'sidedelt', 'reardelt'], ['volk', 'krossfit']],
+  biceps: ['бицепс', ['biceps'], ['bodibilder', 'tigr']],
+  triceps: ['трицепс', ['triceps'], ['brusya', 'silach']],
+  forearms: ['предплечья', ['forearms'], ['turnik', 'gorilla']],
+  quads: ['бёдра спереди', ['quads'], LEGS],
+  glutes: ['ягодицы', ['glutes'], LEGS],
+  hams: ['бёдра сзади', ['hams'], LEGS],
+  adductors: ['бёдра изнутри', ['adductors'], LEGS],
+  calves: ['икры', ['calves', 'shins'], ['skakalka', 'kenguru']],
+  lowback: ['поясница', ['lowback'], PULL],
+  abs: ['пресс', ['abs', 'obliques'], ['skakalka', 'yoga']],
 };
 // Как мышца базы называется на рисунке спереди и сзади
 const FRONT = { quads: 'quads', adductors: 'adductors', calves: 'calves', shins: 'calves', chest: 'chest', abs: 'abs', obliques: 'obliques', biceps: 'biceps', forearms: 'forearms', frontdelt: 'delts', sidedelt: 'delts' };
@@ -26,8 +27,12 @@ const CIRCUIT = 3;     // движение комплекса считаем з�
 const NOTICED = 0.34; // группу показываем, если ей досталась хотя бы такая доля работы от главной
 const NAMED = 4;
 
-/** Что работает в этот день: {muscles, names, hero}. null, если упражнения дня базе не знакомы. */
-export function workOf(day, shelf) {
+const take = (list, i) => list[i % list.length];
+/** Герой дня, про который известно только, что это комплекс. */
+export const circuitHero = turn => take(CIRCUITS, turn);
+
+/** Что работает в этот день: {muscles, names, hero}. null, если упражнения дня базе не знакомы. turn: какая по счёту очередь, по ней выбирается герой. */
+export function workOf(day, shelf, turn = 0) {
   const groups = {}, muscles = {};
   let lifts = 0, circuits = 0, pull = 0;
   for (const item of day.items) {
@@ -45,7 +50,7 @@ export function workOf(day, shelf) {
   return {
     muscles: shown.flatMap(key => GROUPS[key][1]).filter(m => muscles[m]),
     names: shown.map(key => GROUPS[key][0]),
-    hero: pull * 3 >= lifts && pull ? 'paver' : circuits > lifts ? 'krossfit' : GROUPS[shown[0]][2],
+    hero: take(pull * 3 >= lifts && pull ? PULL : circuits > lifts ? CIRCUITS : GROUPS[shown[0]][2], turn),
   };
 }
 

@@ -3,10 +3,10 @@
 
 const THEMES = {
   ny: { heroes: ['santa', 'olen', 'gnom', 'snegovik', 'moroz', 'snegurochka', 'kozel'], things: ['elka', 'girya', 'ganteli', 'podarok'] },
-  zal: { heroes: ['medved', 'byk', 'bodibilder', 'krossfit', 'paver'], things: ['zal-ganteli', 'zal-sheyker', 'zal-bliny', 'zal-sumka', 'zal-girya'] },
+  zal: { heroes: ['medved', 'byk', 'bodibilder', 'krossfit', 'paver', 'volk', 'gorilla', 'tigr', 'nosorog', 'silach', 'shtangistka', 'bogatyr', 'trener', 'robot'], things: ['zal-ganteli', 'zal-sheyker', 'zal-bliny', 'zal-sumka', 'zal-girya'] },
 };
 // Экраны, у которых есть свой герой
-const OWN = { food: 'povar', foodTopic: 'povar', menu: 'povar', cardio: 'skakalka', warmup: 'skakalka' };
+const OWN = { food: 'povar', foodTopic: 'povar', menu: 'povar', eat: 'panda', norm: 'panda', diets: 'panda', cardio: 'kenguru', warmup: 'lisa', progress: 'lev', profile: 'veteran' };
 const MAX_FIGURES = 4;
 const FLAKES = 16;
 // Чем украшать раздел «Питание», если экран не назвал свои продукты
