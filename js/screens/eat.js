@@ -28,7 +28,7 @@ export const eat = {
     const { coach } = app, { diet } = coach;
     if (!diet.shown) return app.redirect('today'); // вкладку только что скрыли на другом устройстве
     return `${header(`${app.backButton()}<h1 tabindex="-1">Питание</h1>${diet.on ? `${dayButtons(diet)}${numbers(diet.goal)}` : '<p>Сколько есть, что приготовить и какую диету выбрать.</p>'}`)}<main>
-      ${params.tip ? `<section class="band"><div class="in"><div class="note tip"><p><b>Не нужна эта вкладка?</b> Её можно выключить в любой момент во вкладке «Профиль».</p><div class="row">${button('go', 'profile', 'Открыть профиль')}${button('gotIt', '', 'Понятно')}</div></div></div></section>` : ''}
+      ${params.tip ? `<section class="band"><div class="in"><div class="note tip"><p><b>Не нужна эта вкладка?</b> Её можно выключить в любой момент в «Профиле», его значок вверху справа.</p><div class="row">${button('go', 'profile', 'Открыть профиль')}${button('gotIt', '', 'Понятно')}</div></div></div></section>` : ''}
       ${diet.on ? today(diet) + chosen(diet) + goal(diet) : start(coach)}
       ${limits(diet)}
       <section class="band soft"><div class="in"><h2>Справочник</h2>
