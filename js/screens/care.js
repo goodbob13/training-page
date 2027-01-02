@@ -58,12 +58,19 @@ const loadText = `вес меньше на ${Math.round((1 - SHARE) * 100)}%`;
 /** Карточка одной замены. */
 function swapCard({ index, item, x, options }, pick) {
   const off = pick === null, now = off ? null : options[pick];
-  const title = off ? esc(item.name) : now.share ? `${esc(item.name)}, ${loadText}` : esc(now.x.name);
+  const title = off ? esc(item.name) : now.share ? `${esc(item.name)}, ${loadText}` : esc(now.name);
   return `<div class="swap${off ? ' off' : ''}"><div class="t">${thumb(off ? x : now.x)}<div><small>${off ? 'Остаётся как в плане' : now.share ? 'То же упражнение, но легче' : `Вместо: ${esc(lower(item.name))}`}</small><h3>${title}</h3><p>${off ? 'Если станет неприятнее, сразу остановись.' : now.why}</p></div></div>
     <div class="row">${off ? button('keep', index, 'Всё-таки заменить') : `${options.length > 1 ? button('next', index, `Другое <span class="mut">(${pick + 1} из ${options.length})</span>`) : ''}${button('keep', index, 'Как в плане')}`}</div></div>`;
 }
 
-const circuitNote = (found, pain) => found.length ? `<div class="note"><h3>В комплексе</h3><p>${pain ? 'Пропусти эти движения:' : 'Здесь поменяй движения сам:'}</p><ul>${found.map(({ x, to, tip }) => `<li><b>${esc(x.name)}.</b> ${pain ? '' : to ? `Лучше ${esc(lower(to.name))}, столько же раз или минут.` : `${tip}`}</li>`).join('')}</ul></div>` : '';
+/** Движения в комплексах: что поменяем сами, а что человек меняет по подсказке. */
+function circuitNote(found, pain) {
+  if (!found.length) return '';
+  const self = found.some(x => !x.swap), line = ({ x, to, swap, why, tip }) => pain ? '' : swap ? ` Поставлю вместо него: ${esc(lower(to.name))}. ${why}` : to ? ` Лучше ${esc(lower(to.name))}, столько же раз или минут.` : ` ${tip}`;
+  return `<div class="note"><h3>В комплексе</h3>${pain ? '<p>Пропусти эти движения:</p>' : self ? '<p>Где написано «лучше», поменяй движение сам.</p>' : ''}<ul>${found.map(one => `<li><b>${esc(one.x.name)}.</b>${line(one)}</li>`).join('')}</ul></div>`;
+}
+/** Проверку максимума не заменяем: план подождёт. */
+const testNote = tests => tests.length ? `<div class="note warn"><p><b>Сегодня проверка максимума, и она нагружает больное место.</b> Отложи её: план подождёт, сколько нужно. Пройдёт, вернёшься к этому дню.</p></div>` : '';
 
 export const care = {
   tab: 'today',
@@ -88,32 +95,39 @@ export const care = {
   actions: {
     zone: ({ app, params }, zone) => { params.zones = PLACES.filter(x => (x === zone) !== params.zones.includes(x)); params.picks = {}; app.render(); },
     feel: ({ app, params }, feel) => { params.feel = feel; app.render(); },
-    next: ({ app, params }, i) => { const { options } = found(app.coach, params).find(x => x.index === +i); params.picks[i] = (pickOf(params, i) + 1) % options.length; app.render(); },
-    keep: ({ app, params }, i) => { params.picks[i] = pickOf(params, i) === null ? 0 : null; app.render(); },
+    next: ({ app, params }, i) => { params.picks[i] = pickFree(app.coach, params, +i, pickOf(params, i) + 1); app.render(); },
+    keep: ({ app, params }, i) => { params.picks[i] = pickOf(params, i) === null ? pickFree(app.coach, params, +i, 0) : null; app.render(); },
     until: ({ app, params }, value) => { params.until = value === 'yes'; app.render(); },
     async save({ app, params }) {
       const { coach } = app, { zones, feel, until } = params, plan = found(coach, params);
       const picks = Object.fromEntries(plan.map(({ index, options }) => [index, pickOf(params, index) === null ? null : options[pickOf(params, index)] ?? null]));
-      const today = plan.filter(({ index }) => feel === PAIN || picks[index]).length;
+      const today = plan.filter(({ index, test }) => !test && (feel === PAIN || picks[index])).length + (feel === PAIN ? 0 : coach.care.circuits(zones, shelf).filter(x => x.swap).length);
       coach.care.start({ zones, feel, until, picks }, shelf);
       await app.open('today');
-      app.toast(feel === PAIN ? 'Убрал из сегодняшнего плана то, что нагружает больное место' : today ? `Готово, изменил ${plural(today, 'упражнение', 'упражнения', 'упражнений')}` : 'Запомнил. Сегодня план без изменений');
+      app.toast(feel === PAIN ? today ? 'Убрал из сегодняшнего плана то, что нагружает больное место' : 'Запомнил. Береги себя' : today ? `Готово, изменил ${plural(today, 'упражнение', 'упражнения', 'упражнений')}` : 'Запомнил. Сегодня план без изменений');
     },
     finish: async ({ app }) => { app.coach.care.finish(); await app.open('today'); app.toast('Отлично! План снова прежний'); },
   },
 };
 
 const pickOf = ({ picks }, i) => picks[i] === undefined ? 0 : picks[i];
-const found = (coach, { zones }) => coach.care.plan(zones, shelf).filter(x => x.options.length || coach.care);
+/** Следующий вариант по кругу, которого ещё нет в других карточках. */
+function pickFree(coach, params, i, from) {
+  const plan = found(coach, params), { options } = plan.find(x => x.index === i);
+  const taken = new Set(plan.filter(x => x.index !== i && x.options.length && pickOf(params, x.index) !== null).map(x => x.options[pickOf(params, x.index)]).filter(x => !x.share).map(x => x.id));
+  return options.map((_, n) => (from + n) % options.length).find(n => options[n].share || !taken.has(options[n].id)) ?? null;
+}
+const found = (coach, { zones }) => coach.care.plan(zones, shelf);
 
 function mildView(coach, params) {
-  const { zones, until } = params, plan = found(coach, params), ready = plan.filter(x => x.options.length), rest = plan.filter(x => !x.options.length), circuits = coach.care.circuits(zones, shelf);
-  const count = ready.filter(x => pickOf(params, x.index) !== null).length, what = placesText(zones);
+  const { zones, until } = params, plan = found(coach, params), ready = plan.filter(x => x.options.length), tests = plan.filter(x => x.test), rest = plan.filter(x => !x.options.length && !x.test), circuits = coach.care.circuits(zones, shelf);
+  const count = ready.filter(x => pickOf(params, x.index) !== null).length + circuits.filter(x => x.swap).length, what = placesText(zones);
   const empty = !plan.length && !circuits.length;
   return `<section class="band soft"><div class="in"><h2>${empty ? 'Сегодня менять нечего' : 'Сегодня сделаем мягче'}</h2>
       ${empty ? `<p>В этой тренировке нет упражнений, которые заметно нагружают ${what}.</p>` : ''}
+      ${testNote(tests)}
       ${ready.length ? `<div class="swaps">${ready.map(x => swapCard(x, pickOf(params, x.index))).join('')}</div>` : ''}
-      ${rest.length ? `<div class="note"><p>Без подходящей замены: ${rest.map(x => esc(lower(x.item.name))).join(', ')}. Делай медленно и неглубоко, а если неприятно, пропусти.</p></div>` : ''}
+      ${rest.length ? `<div class="note"><p>Без подходящей замены: ${[...new Set(rest.map(x => esc(lower(x.item.name))))].join(', ')}. Делай медленно и неглубоко, а если неприятно, пропусти.</p></div>` : ''}
       ${circuitNote(circuits)}
       <div class="facet"><h3>Надолго?</h3><div class="pair" role="group" aria-label="На сколько">${button('until', 'no', 'Только сегодня', { pressed: !until })}${button('until', 'yes', 'Пока не пройдёт', { pressed: until })}</div>
         <p class="mut">${until ? 'Такие же замены поставлю и в следующих тренировках. Пройдёт, нажмёшь «Прошло», и план станет прежним.' : 'Перед следующей тренировкой спрошу, как дела.'}</p></div>
@@ -127,11 +141,12 @@ function mildView(coach, params) {
 
 // Заголовки о враче в обёртке: праздничные рисунки рядом с ними не нужны, decor.js такие пропускает
 function painView(coach, params) {
-  const { zones } = params, plan = found(coach, params), circuits = coach.care.circuits(zones, shelf), { items } = coach.current.day;
-  const whole = plan.length === items.length;
+  const { zones } = params, all = found(coach, params), tests = all.filter(x => x.test), plan = all.filter(x => !x.test), circuits = coach.care.circuits(zones, shelf), { items } = coach.current.day;
+  const sore = new Set(all.map(x => x.item.name)), whole = items.every(x => sore.has(x.name));
   return `<section class="band soft"><div class="in"><div><h2>Лучше показаться врачу</h2></div><p>Через боль не тренируйся: я не вижу, что случилось, и замена упражнения тут не поможет.</p>${doctor(zones, coach.athlete)}</div></section>
     <section class="band"><div class="in"><div><h2>Что с тренировкой</h2></div>
-      ${plan.length ? `<p>${whole ? 'Сегодня все упражнения нагружают больное место. Лучше отдохни.' : 'Эти упражнения сегодня уберу:'}</p>${whole ? '' : `<ul class="list out">${plan.map(({ item, x }) => `<li>${thumb(x)}<b>${esc(item.name)}</b></li>`).join('')}</ul>`}` : circuits.length ? '' : '<p>Упражнений, которые сильно нагружают это место, сегодня нет.</p>'}
+      ${testNote(tests)}
+      ${plan.length || whole ? `<p>${whole ? 'Сегодня все упражнения нагружают больное место. Лучше отдохни.' : 'Эти упражнения сегодня уберу:'}</p>${whole ? '' : `<ul class="list out">${plan.map(({ item, x }) => `<li>${thumb(x)}<b>${esc(item.name)}</b></li>`).join('')}</ul>`}` : circuits.length || tests.length ? '' : '<p>Упражнений, которые сильно нагружают это место, сегодня нет.</p>'}
       ${circuitNote(circuits, true)}
       ${whole ? '' : '<p>Остальное делай, только если в нём не болит совсем. Не уверен? Отдохни сегодня.</p>'}
       ${whole ? '' : button('save', '', plan.length ? `Убрать ${plural(plan.length, 'упражнение', 'упражнения', 'упражнений')} на сегодня` : 'Понятно', { cls: 'go' })}
@@ -155,7 +170,7 @@ export const careButton = ({ care: { record } }) => record ? '' : button('care',
 export function careBand({ care: { record, active, days: n, long } }) {
   if (!record) return '';
   const { zones, feel } = record, what = placesText(zones), late = long ? `<p>Это длится уже ${days(n)}. Пора показаться врачу.</p>` : '';
-  const html = !active ? `<h3>Как ${zones.length > 1 ? 'себя чувствуют' : 'сейчас'} ${placesText(zones, 'who')}?</h3><p>В прошлый раз ${feel === PAIN ? 'болело' : 'было неприятно'}. ${feel === PAIN ? 'Если ещё болит, сегодня это место не нагружай.' : 'План сейчас обычный, без замен.'}</p>${late}
+  const html = !active ? `<h3>Как ${zones.length > 1 ? 'себя чувствуют' : 'сейчас'} ${placesText(zones, 'who')}?</h3><p>В прошлый раз ${feel === PAIN ? 'болело' : 'было неприятно'}. ${feel === PAIN ? 'Если ещё болит, сегодня это место не нагружай.' : 'Сейчас план обычный, без мягких замен.'}</p>${late}
       <div class="row">${button('careOver', '', 'Прошло', { cls: 'main' })}${button('care', '', 'Ещё беспокоит')}</div>`
     : `<h3>${feel === PAIN ? `Сегодня без нагрузки на ${what}` : `Бережём ${what}`}</h3><p>${feel === PAIN ? 'Остальное делай, только если не болит совсем.' : 'Держи ощущения не выше 2 из 10. Стало хуже, остановись.'}</p>${late}
       <div class="row">${button('careOver', '', 'Прошло')}${button('care', '', feel === PAIN ? 'Когда к врачу' : 'Изменить')}</div>`;

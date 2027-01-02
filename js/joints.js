@@ -121,7 +121,7 @@ const GENTLE = {
     thruster: 'squat_goblet', wall_ball: 'squat_goblet squat_air', overhead_carry: 'farmer', ski_erg: 'bike row_erg', muscle_up: 'ring_row pulldown_neutral', muscle_up_down: 'ring_row pulldown_neutral', ring_turn: 'pushup', ring_support: 'pushup',
     h_pushup_feet: 'pushup pushup_bench', h_pushup_deep: 'pushup pushup_bench', h_pushup_band: 'pushup pushup_bench', h_pike: 'h_pushup_narrow h_floor_press pushup_bench', h_pike_chair: 'h_pushup_narrow h_floor_press pushup_bench',
     h_press_bells: 'h_floor_press h_lateral_band pushup', h_press_kettle: 'h_floor_press_kettle h_lateral_band pushup', h_press_band: 'h_lateral_band pushup',
-    h_chinup: 'h_pullup_band h_pulldown_band h_row_band row_bell h_row_kettle h_row_dips h_row_table', h_pullup_down: 'h_pullup_band h_pulldown_band h_row_band row_bell h_row_kettle h_row_dips h_row_table',
+    h_chinup: 'h_pullup_band h_pulldown_band h_row_band row_bell h_row_kettle h_row_dips h_row_table', h_pullup_down: 'pullup_assist pulldown_neutral h_pullup_band h_pulldown_band h_row_band row_bell h_row_kettle h_row_dips h_row_table',
     h_triceps_band: 'h_triceps_floor h_pushup_narrow', h_triceps_kettle: 'h_triceps_floor h_pushup_narrow', h_thruster: 'squat_goblet', h_snatch_kettle: 'swing',
   }],
   back: [{
@@ -185,6 +185,9 @@ const MILDER_OWN = {
   leg_press: 'Вес меньше, сгибай колени только до прямого угла.', hack: 'Вес меньше, сгибай колени только до прямого угла.',
   lateral: 'Вес меньше, поднимай до уровня плеча и чуть вперёд, не выше.',
 };
+/** Замена мягче: отмеченные места нагружает меньше и ни одному из них не делает хуже. */
+export const gentle = (id, other, zones) => other !== id && strained(id, zones).every(zone => loadOf(other, zone) < loadOf(id, zone)) && zones.every(zone => loadOf(other, zone) <= Math.max(1, loadOf(id, zone)));
+
 /** То же упражнение полегче. */
 export const milder = (id, zones) => {
   const [zone] = strained(id, zones);
@@ -199,11 +202,26 @@ export const milder = (id, zones) => {
 export function gentler(id, zones, { strength = false, lock = false, loaded = true, beginner = false, taken = new Set(), fits = () => true } = {}) {
   const hit = strained(id, zones);
   if (!hit.length) return [];
-  const suits = x => x !== id && !taken.has(x) && fits(x) && !(beginner && SKILLED.has(x))
-    && hit.every(zone => loadOf(x, zone) < loadOf(id, zone)) && zones.every(zone => loadOf(x, zone) <= Math.max(1, loadOf(id, zone)));
+  const suits = x => !taken.has(x) && !(beginner && SKILLED.has(x)) && gentle(id, x, zones) && fits(x);
   const found = [...new Set(hit.flatMap(zone => gentleList(zone, id)))].filter(suits)
     .map(x => ({ id: x, why: reasonFor(hit.find(zone => gentleList(zone, id).includes(x)), x) }));
   const near = found.filter(x => SAME_LIFT.has(x.id)), far = found.filter(x => !SAME_LIFT.has(x.id));
   const list = strength || lock ? [...near, ...far] : [...far, ...near], same = loaded ? [{ id, share: SHARE, why: milder(id, zones) }] : [];
   return lock ? [...same, ...list] : [...list, ...same]; // главное движение сначала просто облегчаем
 }
+
+// Комплексы кроссфита: {место: {упражнение: [движение и замена из CIRCUIT в js/swap.js, чем стало, почему легче]}}. Объём работы пересчитывает js/swap.js.
+export const CIRCUIT_CARE = {
+  knee: {
+    run: ['run', 'bike', 'bike', 'По времени столько же, а ударов по колену нет.'], box_jump: ['box', 'step', 'step_up', 'Без прыжка и приземления. Ступень бери пониже.'],
+    burpee: ['burpee', 'soft', 'h_burpee_soft', 'Без прыжка и жёсткого приземления.'],
+  },
+  shoulder: {
+    pullup: ['pullup', 'ring', 'ring_row', 'Тянешь перед собой, а не над головой.'], pullup_chest: ['pullup', 'ring', 'ring_row', 'Тянешь перед собой, а не над головой.'],
+    handstand: ['handstand', 'bells', 'press_seated', 'Вес гантелей подбираешь сам, возьми лёгкие.'], toes_bar: ['toes', 'crunch', 'crunch', 'Пресс работает лёжа, руками висеть не нужно.'],
+  },
+  back: {
+    row_erg: ['row', 'bike', 'bike', 'По времени столько же, а наклона с усилием нет.'], toes_bar: ['toes', 'knees', 'knee_raise', 'Согнутые ноги легче, пояснице не приходится прогибаться.'],
+    deadlift: ['pull', 'bells', 'rdl_bells', 'Гантели держишь у самых ног. Возьми лёгкие.'],
+  },
+};
