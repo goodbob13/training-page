@@ -79,6 +79,7 @@ const askView = ({ app, params }, day) => header(`${top(app)}<div class="hero">$
 function listView({ app, params }, day) {
   const coach = coachOf({ app, params });
   const line = (item, i) => {
+    if (item.skip) return `<div class="check"><p class="mut">${esc(item.name)}: сегодня не делаем</p></div>`;
     const mark = params.marks[i];
     return `<div class="check${mark ? ' on' : ''}">${button('mark', i, `<b>${esc(item.metcon ? `Комплекс. ${item.metcon.label}` : item.name)}</b><small>${planText(item, coach)}</small>`, { pressed: !!mark })}
       ${mark ? `<div class="pair">${button('kind', `${i}:${MISSED}`, item.metcon ? 'Не до конца' : 'Меньше повторов или веса', { pressed: mark === MISSED })}${button('kind', `${i}:${SKIPPED}`, 'Пропущено', { pressed: mark === SKIPPED })}</div>
@@ -213,7 +214,7 @@ function sayWrong({ app }) {
 
 /** Веса подсобки и результаты комплексов. В полях то, что уже записано: прошлые цифры, пока человек не впишет новые. */
 function figures({ app, params: { items, edited, coach = app.coach, answer: { id, marks, values } } }) {
-  const wanted = items.map((item, i) => ({ item, i })).filter(({ item, i }) => !marks[i] && (item.metcon || item.reps.includes('+') || (!usesMax(item) && !item.kind && !isTimed(item))));
+  const wanted = items.map((item, i) => ({ item, i })).filter(({ item, i }) => !marks[i] && !item.skip && (item.metcon || item.reps.includes('+') || (!usesMax(item) && !item.kind && !isTimed(item))));
   if (!wanted.length) return '';
   const written = app.coach.written(id, items), sets = wanted.filter(x => !x.item.metcon), loaded = sets.filter(({ item }) => item.loaded && !usesMax(item));
   const kept = loaded.filter(({ i }) => values[i]?.weight === undefined && written[i]?.weight), same = kept.some(({ i }) => written[i].weight === written[i].before);

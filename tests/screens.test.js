@@ -26,7 +26,11 @@ const { DISHES } = await import('../js/dishes.js');
 const { ALLERGENS } = await import('../js/products.js');
 const { DIETS } = await import('../js/diets.js');
 const { dayOf } = await import('../js/weight.js');
+const { swap } = await import('../js/screens/swap.js');
+const { plan, today } = await import('../js/screens/today.js');
+const { report } = await import('../js/screens/report.js');
 const { warmup } = await import('../js/screens/warmup.js');
+const { canSwap } = await import('../js/swap.js');
 const { TOPICS } = await import('../js/food.js');
 
 const SPORTS = ['bb', 'up', 'pl', 'cf', 'hm'];
@@ -178,4 +182,36 @@ test('праздничная плашка в «Прогрессе» только
   assert.match(show(['squat', -10.6, true]), /Максимумы уточнились/);
   const both = show(['squat', 5, false], ['bench', -4, false]);
   assert.match(both, /class="win"><p>[^<]*присед \+5\u00a0кг\.<.*win calm.*жим лёжа −4/s);
+});
+
+test('замена упражнения: экран, план дня и отчёт открываются во всех видах программ', async () => {
+  await exercises.load();
+  for (const sport of SPORTS) for (const detailed of [false, true]) {
+    const { coach } = newCoach(), programs = catalog.sport(sport).programs, all = sport === 'hm' ? programs.filter((_, i) => i % 40 === 0) : programs;
+    coach.state.prefs.detailed = detailed;
+    for (const p of all) {
+      coach.startCycle(p);
+      const app = { coach, draft: {}, winter: true, festive: true, store: { status: 'local', save() {} }, backButton: () => '', fresh: () => false, refresh() {}, need() {}, toast() {}, back() {}, render() {}, redirect: name => assert.fail(`${p.key}: вместо экрана открывается ${name}`) };
+      const look = (screen, params = {}) => { screen.open?.({ app, params }); const html = screen.render({ app, params }); assert.match(html, /<h1/); assert.doesNotMatch(html, /undefined|NaN|\[object/, `${p.key} ${detailed}`); return html; };
+      coach.current.cycle.day = Math.max(0, p.weeks[0].days.findIndex(d => d.items.length));
+      const { items } = coach.plainDay, index = items.findIndex((_, i) => coach.choices(i).options.length), circuit = items.findIndex((_, i) => coach.choices(i).moves?.length);
+      assert.equal(look(today).includes('data-do="swap"'), items.some((_, i) => canSwap(coach.choices(i))), `${p.key}: кнопка замены`);
+      for (const [i] of items.entries()) { look(swap, { index: i }); look(swap, { index: i, open: '0' }); }
+      if (index >= 0) {
+        await swap.actions.once({ app, params: { index } }, `|${coach.choices(index).options[0].id}`);
+        assert.match(look(today), /Вместо: /, p.key);
+        assert.match(look(swap, { index }), /Вернуть как в программе/);
+      }
+      if (circuit >= 0) {
+        const [m] = coach.choices(circuit).moves, key = `${m.from}|${m.options[0].id}`;
+        assert.match(look(swap, { index: circuit, open: key }), /В комплексе будет/);
+        await swap.actions.once({ app, params: { index: circuit } }, key);
+        assert.match(look(swap, { index: circuit }), /Вернуть как в программе/);
+      }
+      look(plan); look(report); look(report, { step: 'list' });
+      look(warmup, { key: p.key, week: 0, day: coach.current.cycle.day });
+      coach.swap({ from: items[0].name, to: null, once: true });
+      if (!items[0].metcon && coach.choices(0).lock !== 'test') assert.match(look(today), /не делаем/, p.key);
+    }
+  }
 });
