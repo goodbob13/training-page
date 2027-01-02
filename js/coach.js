@@ -88,8 +88,8 @@ export class Coach {
     return { ...choice, matches: d.select(suitable, this.athlete, this.level, { ...choice, last: this.state.lastProgram }) };
   }
 
-  /** Домашняя программа под цель и снаряды. Уровень по анкете, если не выбран другой. */
-  homeProgram({ goal, gear, level = this.level }) { return this.catalog.get(homeKey(goal, level, gear ?? [])); }
+  /** Домашняя программа под цель и снаряды. Уровень по анкете, если не выбран другой. days: 2, если человек просит два дня в неделю. */
+  homeProgram({ goal, gear, days, level = this.level }) { return this.catalog.get(homeKey(goal, level, gear ?? [], days === 2)); }
 
   // ---------- Максимумы ----------
   /** Известные максимумы: {движение: число}. */
@@ -175,7 +175,7 @@ export class Coach {
     this.state.cycle = { id: at, program: program.key, week: 0, day: 0, start, started: at, resumed: at };
     Object.assign(this.state.cycle, { base: this.#base(), events: [] });
     this.state.wishes.sport = program.sport;
-    if (program.sport === 'hm') this.state.wishes.home = { goal: program.focus, gear: program.gear };
+    if (program.sport === 'hm') this.state.wishes.home = { goal: program.focus, gear: program.gear, days: program.dpw === 2 ? 2 : null };
     this.store.save();
   }
 

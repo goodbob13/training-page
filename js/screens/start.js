@@ -3,7 +3,7 @@ import { BAR, CHILD, LEVELS, LIMITS, born } from '../domain.js';
 import { sportOf } from '../catalog.js';
 import { MONTHS, needsWords } from '../directions.js';
 import { platesWords } from '../plain.js';
-import { LEVEL_SHORT, ask, barbell, button, days, esc, face, facet, header, heaviest, kg, minutes, plural, read, sexButtons, sportAbout, sportButtons, tipBand, weeks } from '../ui.js';
+import { LEVEL_SHORT, ask, barbell, button, days, esc, face, facet, header, heaviest, kg, minutes, paceNote, plural, read, sexButtons, sportAbout, sportButtons, tipBand, weeks } from '../ui.js';
 import { dayChoices, goalChoices, programButton } from './catalog.js';
 import { homeActions, homePick, homeSetup } from './home.js';
 import { commitLifts, firstMistake, liftEvents, liftFields, liftHeader } from './maxes.js';
@@ -147,7 +147,7 @@ export const recommend = {
     const who = `${athlete.sex === 'male' ? 'мужчина' : 'женщина'}, ${plural(athlete.age, 'год', 'года', 'лет')}, ${kg(athlete.weight)}, уровень ${LEVEL_SHORT[level]}`;
     const shown = params.more ? others : others.slice(0, 4);
     return `${header(`<div class="hero">${face(app.festive)}<div><p>Советую программу</p><h1 tabindex="-1">${esc(p.title)}</h1></div></div>
-      <p>${esc(p.goal)}. ${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${minutes(...p.minutes)}.</p>
+      <p>${esc(p.goal)}. ${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${minutes(...p.minutes)}.</p>${paceNote(p, level)}
       ${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
       <div>${button('details', p.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`)}<main>
       ${tipBand(coach)}<section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', sport)}${sportAbout(sport)}<div>${button('go', 'help', 'Не знаю, что выбрать', { cls: 'plain' })}</div>

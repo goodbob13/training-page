@@ -11,7 +11,7 @@ const LEGS = ['quads', 'hams', 'glutes', 'calves', 'adductors'];
 const itemsOf = week => week.days.flatMap(day => day.items);
 
 test('в программах на верх нет упражнений на ноги', () => {
-  assert.equal(programs.length, 24);
+  assert.equal(programs.length, 27);
   for (const [name] of catalog.sport('up').ex) {
     const card = cards.find(x => x.plan.includes(name));
     assert.ok(!card.main.some(m => LEGS.includes(m)), name);
