@@ -5,11 +5,14 @@ import { ESTIMATED, DERIVED } from '../coach.js';
 
 const isTime = lift => lift === 'row' || lift === 'run';
 
-/** Максимум человека. Цифры для примера в поля не подставляем: их легко принять за свои. */
-function known(coach, lift) {
-  const info = coach.maxInfo(lift);
-  return info.source === 'sample' ? { value: null, source: null } : info;
-}
+/** Цифры для примера в поля не подставляем: их легко принять за свои. */
+const real = info => info.source === 'sample' ? { value: null, source: null } : info;
+/** Максимум человека. */
+const known = (coach, lift) => real(coach.maxInfo(lift));
+/** Человек этой цифры не называл: в поле она только подсказка. */
+const isGuess = ({ value, source }) => !value || source === ESTIMATED || source === DERIVED;
+/** Что показывать, пока в поле нет верной цифры. Свою цифру стёрли: уже не её, а прикидку. */
+const fallback = ({ coach }, params, lift) => params.drafts?.[lift]?.erase ? coach.guessMax(lift) : coach.maxInfo(lift);
 
 /** Синяя шапка: выбранное движение на штанге. */
 export function liftHeader({ app, params }, lifts, title, subtitle = '') {
@@ -24,22 +27,24 @@ export function liftHeader({ app, params }, lifts, title, subtitle = '') {
 
 function onBar({ app, params }) {
   const lift = isStrength(params.lift) ? params.lift : 'squat', { step } = app.coach;
-  const value = draft(params, lift) ?? app.coach.maxInfo(lift).value, weight = roundTo(value, step);
+  const value = draft(params, lift) ?? fallback(app, params, lift).value, weight = roundTo(value, step);
   const put = params.shown !== weight;
   params.shown = weight;
   return `<div class="load"><span class="big">${kg(half(value))}</span><span>${LIFT[lift]}, на один раз</span></div>${barbell(weight, step, put)}<p><small>${platesText(weight, step)}</small></p>`;
 }
+
+const fieldText = (lift, value) => isTime(lift) ? clock(value) : isReps(lift) ? String(Math.round(value)) : num(half(value));
 
 /** Поля для каждого движения: вес и повторы, время или только повторы. */
 export function liftFields({ app, params }, lifts) {
   params.drafts ??= {};
   return `<div class="lifts">${lifts.map(lift => {
     const { value, source } = known(app.coach, lift), saved = params.drafts[lift] ?? {};
-    const guess = !value || source === ESTIMATED || source === DERIVED;
-    const field = (part, label, current, mode) => `<label>${label}<input id="${lift}-${part}" data-lift="${lift}" data-part="${part}" inputmode="${mode}" autocomplete="off" value="${esc(saved[part] ?? (guess ? '' : current))}" placeholder="${guess && value ? esc(current) : ''}"></label>`;
-    const fields = isTime(lift) ? field('w', 'Лучшее время, мин:с', value ? clock(value) : '', 'text')
-      : isReps(lift) ? field('w', 'Сколько раз за один подход', value ? Math.round(value) : '', 'numeric')
-        : `<div class="two">${field('w', 'Вес, кг', num(half(value)), 'decimal')}<span>×</span>${field('r', 'Повторы', 1, 'numeric')}</div>`;
+    const guess = isGuess({ value, source });
+    const field = (part, label, current, mode) => `<label>${label}<input id="${lift}-${part}" data-lift="${lift}" data-part="${part}" inputmode="${mode}" autocomplete="off" value="${esc((saved.erase ? saved[part] : saved[part] || null) ?? (guess ? '' : current))}" placeholder="${guess && value ? esc(current) : ''}"></label>`;
+    const fields = isTime(lift) ? field('w', 'Лучшее время, мин:с', value ? fieldText(lift, value) : '', 'text')
+      : isReps(lift) ? field('w', 'Сколько раз за один подход', value ? fieldText(lift, value) : '', 'numeric')
+        : `<div class="two">${field('w', 'Вес, кг', fieldText(lift, value), 'decimal')}<span>×</span>${field('r', 'Повторы', 1, 'numeric')}</div>`;
     return `<div class="lift${lift === params.lift ? ' on' : ''}" data-box="${lift}"><h3>${LIFT[lift]}</h3>${fields}<small class="mut" id="${lift}-out">${result(app, params, lift)}</small></div>`;
   }).join('')}</div>`;
 }
@@ -48,7 +53,7 @@ function result(app, params, lift) {
   const value = draft(params, lift), saved = params.drafts?.[lift];
   if (value) return `Максимум ${maxText(lift, value)}`;
   if (saved?.w) return mistake(lift);
-  const { value: now, source } = known(app.coach, lift);
+  const { value: now, source } = real(fallback(app, params, lift));
   return now ? `${maxText(lift, now)}, ${SOURCE[source]}` : 'Не введён, можно оставить пустым';
 }
 
@@ -75,11 +80,12 @@ function draft(params, lift) {
   return r >= 1 && r <= MAX_REPS && r % 1 === 0 ? repMax(w, r) : null;
 }
 
-/** Сохраняет набранное. Веса текущей недели пересчитываются сразу. */
+/** Сохраняет набранное и убирает стёртое. Веса текущей недели пересчитываются сразу. */
 export function commitLifts({ app, params }, only) {
   const { coach } = app, texts = [];
   for (const lift of only ? [only] : Object.keys(params.drafts ?? {})) {
     const value = draft(params, lift), before = known(coach, lift).value;
+    if (params.drafts[lift]?.erase) { texts.push(erase(coach, params, lift)); continue; }
     if (!value || params.done?.[lift] === value) continue;
     const plan = weekWeights(coach, lift);
     coach.enterMax(lift, value);
@@ -88,6 +94,21 @@ export function commitLifts({ app, params }, only) {
     texts.push(`${LIFT[lift]}: ${before ? `${maxText(lift, before)} → ` : ''}${maxText(lift, value)}${i < 0 ? '' : `. ${next[i][0]} на этой неделе: ${num(next[i][1])} кг`}`);
   }
   if (texts.length) app.toast(texts.at(-1));
+}
+
+function erase(coach, params, lift) {
+  coach.eraseMax(lift);
+  params.drafts[lift].erase = false;
+  delete params.done?.[lift]; // ту же цифру можно ввести снова
+  const { value } = known(coach, lift), field = document.getElementById(`${lift}-w`);
+  if (field) field.placeholder = value ? fieldText(lift, value) : '';
+  return erasedText(coach, lift);
+}
+
+/** Сообщение после стёртого максимума. */
+export function erasedText(coach, lift) {
+  const { value } = known(coach, lift);
+  return `${LIFT[lift]}: твоя цифра убрана${value ? `, пока считаю от своей оценки ${maxText(lift, value)}` : ''}`;
 }
 
 function weekWeights(coach, lift) {
@@ -104,7 +125,8 @@ export const liftEvents = {
     if (!lift) return;
     const box = field.closest('[data-box]');
     const weight = box.querySelector('[data-part=w]');
-    (params.drafts ??= {})[lift] = { w: weight.value || (part === 'r' ? weight.placeholder : ''), r: box.querySelector('[data-part=r]')?.value ?? '' };
+    const w = weight.value.trim() || (part === 'r' ? weight.placeholder : '');
+    (params.drafts ??= {})[lift] = { w, r: box.querySelector('[data-part=r]')?.value ?? '', erase: !w && !isGuess(known(app.coach, lift)) };
     document.getElementById(`${lift}-out`).textContent = result(app, params, lift);
     liftEvents.show(context, lift);
   },
@@ -120,7 +142,7 @@ export const liftEvents = {
     if (place) place.innerHTML = onBar({ app, params });
     document.querySelectorAll('[data-do=show]').forEach(b => {
       b.setAttribute('aria-pressed', b.dataset.v === lift);
-      b.textContent = `${LIFT[b.dataset.v]}, ${num(half(draft(params, b.dataset.v) ?? app.coach.maxInfo(b.dataset.v).value))}`;
+      b.textContent = `${LIFT[b.dataset.v]}, ${num(half(draft(params, b.dataset.v) ?? fallback(app, params, b.dataset.v).value))}`;
     });
     document.querySelectorAll('[data-box]').forEach(b => b.classList.toggle('on', b.dataset.box === lift));
   },

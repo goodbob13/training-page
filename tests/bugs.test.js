@@ -15,6 +15,7 @@ const { choose, setup } = await import('../js/screens/start.js');
 const { catalog: shop } = await import('../js/screens/catalog.js');
 const { program } = await import('../js/screens/program.js');
 const { summary } = await import('../js/screens/report.js');
+const { liftFields, maxes } = await import('../js/screens/maxes.js');
 
 /** Приложение без экрана: помнит, что открыли и что сказали. */
 function newApp(coach) {
@@ -39,7 +40,7 @@ test('на странице программы максимум записыва
   coach.enterMax('squat', 150);
   const context = { app, params: { key, week: 0 } }, field = { dataset: { max: 'squat' }, value: '150', defaultValue: '150' };
   const type = value => { field.value = value; program.on.input(context, field); };
-  for (const text of ['15', '1', '']) type(text);
+  for (const text of ['15', '', '1']) type(text);
   program.on.blur(context, field);
   assert.equal(coach.maxes.squat, 150);
   assert.equal(field.value, '150');
@@ -102,4 +103,62 @@ test('с ошибкой в максимуме программа не начин
 test('фильтр можно нажать раньше, чем программы загрузились', () => {
   const { coach } = newCoach();
   shop.actions.level({ app: newApp(coach), params: { sport: 'cf' } }, 'beginner');
+});
+
+/** Поля одного движения на экране максимумов: набирает и уходит из них, как человек. */
+function typist(context, lift) {
+  const w = { dataset: { lift, part: 'w' }, value: '', placeholder: '' }, r = { dataset: { lift, part: 'r' }, value: '1' };
+  const box = { querySelector: x => x.includes('=w') ? w : r };
+  w.closest = r.closest = () => box;
+  page.set(`${lift}-w`, w);
+  document.querySelectorAll = () => [];
+  return { w, out: () => place(`${lift}-out`).textContent,
+    type(value) { w.value = value; maxes.on.input(context, w); }, blur() { maxes.on.blur(context, w, null); } };
+}
+
+test('стёртый максимум не остаётся прежним', () => {
+  const { coach } = newCoach(), app = newApp(coach), context = { app, params: {} }, { w, out, type, blur } = typist(context, 'squat');
+  const guess = coach.maxInfo('squat').value;
+  for (let i = 0; i < 2; i++) { // та же цифра второй раз тоже записывается
+    type('100');
+    blur();
+    assert.equal(coach.maxes.squat, 100);
+    type('');
+    assert.match(out(), /моя оценка по анкете/);
+    assert.equal(coach.maxes.squat, 100); // ещё набирает
+    blur();
+    assert.equal(coach.maxes.squat, undefined);
+    assert.equal(coach.maxInfo('squat').value, guess);
+    assert.deepEqual(coach.state.history.squat, []);
+  }
+  assert.match(app.said.at(-1), /Присед: твоя цифра убрана/);
+  assert.match(w.placeholder, /^\d/);
+  coach.enterMax('squat', 120); // на другом экране
+  assert.match(liftFields(context, ['squat']), /id="squat-w"[^>]*value="120"/);
+  maxes.leave(context);
+  assert.equal(coach.maxes.squat, 120);
+});
+
+test('без анкеты стёртый максимум становится невведённым', () => {
+  const { coach } = newCoach(), context = { app: newApp(coach), params: {} }, { out, type, blur } = typist(context, 'squat');
+  coach.state.user = null;
+  type('100');
+  blur();
+  type('');
+  blur();
+  assert.match(out(), /Не введён/);
+  assert.deepEqual(coach.state.maxes, {});
+});
+
+test('на странице программы максимум тоже стирается', () => {
+  const { coach } = newCoach(), app = newApp(coach), context = { app, params: { key: 'pl_general_int_classic', week: 0 } };
+  const guess = coach.maxInfo('squat').value, field = { dataset: { max: 'squat' }, value: '', defaultValue: '150' };
+  coach.enterMax('squat', 150);
+  program.on.input(context, field);
+  assert.doesNotMatch(place('known').textContent, /150/);
+  program.on.blur(context, field);
+  assert.equal(coach.maxes.squat, undefined);
+  assert.equal(coach.maxInfo('squat').value, guess);
+  assert.equal(field.defaultValue, '');
+  assert.match(field.placeholder, /^≈ /);
 });
