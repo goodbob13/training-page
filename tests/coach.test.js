@@ -278,3 +278,17 @@ test('стёртый посреди цикла максимум заменяет
   coach.amend(first.id, first);
   assert.deepEqual(diary(coach.state), typed);
 });
+
+test('спад максимума: прикидка уточнилась, сила снизилась или человек сам поправил цифру', () => {
+  const drop = (coach, part) => { coach.state.maxes.squat.value *= part; return coach.gains.find(([lift]) => lift === 'squat'); };
+  const { coach } = start('pl_general_int_classic', BIG);
+  assert.equal(drop(coach, 0.99), undefined); // обычный разброс
+  const [, gain, guess] = drop(coach, 0.9);
+  assert.ok(gain < -15 && !guess);
+  const { coach: fixed } = start('pl_general_int_classic', BIG);
+  fixed.enterMax('squat', 120); // опечатка на старте: это не спад
+  assert.equal(drop(fixed, 1), undefined);
+  near(drop(fixed, 0.9)[1], -12);
+  const { coach: fresh } = start('pl_general_int_classic', {});
+  assert.equal(drop(fresh, 0.9)[2], true);
+});

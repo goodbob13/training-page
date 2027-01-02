@@ -387,6 +387,9 @@ main .tile img { height: 150px; }
 .win { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; max-width: 640px; min-height: 112px; padding: 10px 12px 10px 16px; border-radius: 16px; overflow: hidden; background: #24477f; }
 .win img { align-self: start; margin: 0 0 -60px; height: 150px; width: auto; }
 .win p { font-size: 15px; line-height: 1.4; }
+.win.calm { display: block; background: var(--card); padding: 14px 16px; }
+.win.calm img { float: right; height: 124px; margin: 0 -4px 4px 10px; }
+.win.calm p { margin-top: 8px; }
 main .lifts > .figure { padding: 14px 16px; border-radius: 14px; background: var(--card); }
 
 /* ---------- Строки плана с картинками ---------- */
