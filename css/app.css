@@ -502,7 +502,7 @@ main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(-
 /* ---------- Замена упражнения ---------- */
 .change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 2px; font-weight: 400; }
 .change small { color: var(--good); }
-.change .plain { min-height: 36px; font-size: 15px; font-weight: 400; }
+.change .plain { min-height: 36px; font-size: 15px; font-weight: 400; color: var(--mut); }
 tr.skip .name, tr.skip .thumb { opacity: .55; }
 tr.skip .name { text-decoration: line-through; }
 .alts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; align-items: start; }
@@ -516,7 +516,8 @@ tr.skip .name { text-decoration: line-through; }
 .alt small { display: block; color: var(--mut); opacity: 1; }
 .alt .inside { display: grid; gap: 10px; padding: 2px 14px 14px; }
 .alt .terms { display: grid; gap: 8px; }
-.alt .terms button { width: 100%; }
+.alt .terms button { width: 100%; text-align: center; }
+.alt .now { color: var(--good); }
 
 /* ---------- Разряды ---------- */
 .rank h3 { font-size: 28px; }

@@ -27,9 +27,9 @@ const dose = item => `${item.sets} × ${esc(item.reps)}${item.pct ? '' : item.ri
 const terms = (from, x, more = true) => `<div class="terms">${button('once', `${from}|${x.id}`, 'Только сегодня', { cls: 'main' })}${x.always ? `<p class="mut">${esc(x.always)}.</p>` : more ? button('always', `${from}|${x.id}`, 'До конца программы') : ''}</div>`;
 
 /** Вариант замены. Нажатие раскрывает подробности и кнопки срока. */
-function option(x, i, opened, later) {
+function option(x, i, opened, later, now) {
   const on = opened === String(i);
-  return `<div class="alt${on ? ' on' : ''}">${button('pick', i, `${picture(x.name)}<span><b>${esc(x.name)}</b><small>${esc(x.about)}</small></span>`, { pressed: on })}
+  return `<div class="alt${on ? ' on' : ''}">${button('pick', i, `${picture(x.name)}<span><b>${esc(x.name)}</b>${x.name === now ? '<small class="now">Стоит сейчас</small>' : ''}<small>${esc(x.about)}</small></span>`, { pressed: on })}
     ${on ? `<div class="inside"><p><b>Сегодня:</b> ${dose(x.next)}</p>${x.minus.length ? `<ul>${x.minus.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}${terms('', x, later)}</div>` : ''}</div>`;
 }
 
@@ -84,7 +84,7 @@ export const swap = {
       ${circuit ? `<section class="band soft"><div class="in"><h2>Что заменить</h2>${found.moves.map(x => move(x, params.open, { maxes: coach.shownMaxes(), step: coach.step })).join('')}</div></section>
         <section class="band"><div class="in"><p>Результат такого комплекса запишу отдельно: с прежним его не сравнить.</p></div></section>`
     : lock === 'test' ? '' : options.length ? `<section class="band soft"><div class="in"><h2>${lock ? 'Если сегодня совсем никак' : 'На что заменить'}</h2>${notes(coach, found)}
-        <div class="alts">${options.map((x, i) => option(x, i, params.open, found.places)).join('')}</div></div></section>
+        <div class="alts">${options.map((x, i) => option(x, i, params.open, found.places, now.length ? today : '')).join('')}</div></div></section>
         <section class="band"><div class="in"><h2>Что будет с весами</h2>${weights(item, options)}</div></section>`
       : `<section class="band soft"><div class="in"><h2>Равной замены нет</h2><p>Всё похожее уже стоит в этом дне или не подходит по повторам. Занят тренажёр? Сделай упражнение позже, последним. Неудобно? Возьми вес меньше или пропусти его и отметь это в отчёте.</p></div></section>`}
       ${lock === 'test' ? '' : `<section class="band"><div class="in">${more('Почему именно так', `<ul>${SOURCES.map(([text, title, url]) => `<li>${esc(text)} ${linkify(`[${title}](${url})`)}</li>`).join('')}</ul>
