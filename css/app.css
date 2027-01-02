@@ -501,3 +501,37 @@ main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(-
 .tag { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font-style: normal; font-size: 12.5px; }
 .tag.bad { border-color: var(--red); color: var(--red); font-weight: 600; }
 .tiled .card b::first-letter { text-transform: uppercase; }
+
+/* ---------- Веса после тренировки ---------- */
+.dids { display: grid; max-width: 640px; }
+.did { display: grid; grid-template-columns: minmax(0, 1fr) 78px 78px; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.did.heads { padding: 0 0 4px; border: 0; text-align: center; }
+.did.heads + .did { border: 0; }
+.did.whole { grid-template-columns: 1fr; }
+.did h3 { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.did small { display: block; color: var(--mut); line-height: 1.4; }
+.did input { padding: 0 6px; text-align: center; }
+.did.whole input { padding: 0 12px; text-align: left; }
+.did input.kept { color: var(--mut); border-style: dashed; }
+.did input[aria-invalid=true] { border-color: var(--red); }
+.heed { padding-left: 12px; border-left: 3px solid var(--gold); font-size: 15px; line-height: 1.4; max-width: 640px; }
+
+/* ---------- Разряды ---------- */
+.rank h3 { font-size: 28px; }
+.to-rank { display: grid; gap: 6px; max-width: 640px; }
+.to-rank .progress { height: 12px; border-radius: 6px; }
+.to-rank .progress i { border-radius: 6px; }
+.to-rank > div:last-child { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--mut); }
+.to-rank span:last-child { text-align: right; }
+.norms { list-style: none; padding: 0; display: grid; gap: 6px; max-width: 640px; }
+.norms li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 0; padding: 9px 14px; border: 2px solid transparent; border-radius: 12px; background: var(--card); }
+.norms li > span:last-child { text-align: right; }
+.norms b { display: block; font: 800 22px/1.15 'Sofia Sans Condensed', 'Arial Narrow', sans-serif; }
+.norms small { display: block; line-height: 1.35; color: var(--mut); }
+.norms .up { color: var(--good); }
+/* Взятая норма: блин на штанге, остальные пока пустые, как недели в «Прогрессе» */
+.norms i { width: 26px; height: 26px; border: 2px dashed #5b6c88; border-radius: 50%; }
+.norms .done i { border: 8px solid var(--red); background: #cfd8e4; }
+.norms .next { border-color: var(--gold); }
+.norms .next i { border-color: var(--gold); }
+.cats button { min-width: 58px; text-align: center; }

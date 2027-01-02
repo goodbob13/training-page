@@ -75,7 +75,7 @@ test('с итогов исправленного последнего дня е�
   coach.startCycle(catalog.get('pl_general_beg_wave'));
   while (coach.state.cycle) coach.report();
   const day = coach.pastDays.at(-1), fixed = coach.amend(day.id, {});
-  assert.match(summary.render({ app, params: { summary: fixed, edited: true, answer: { marks: {}, values: {}, id: day.id }, items: day.plan.items } }), /data-v="today"/);
+  assert.match(summary.render({ app, params: { summary: fixed, edited: true, answer: { marks: {}, values: {}, id: day.id }, items: day.plan.items } }), /data-do="done"/);
 });
 
 test('стаж нового человека берём по программе, на которой он остановился', async () => {
