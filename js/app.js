@@ -35,8 +35,9 @@ const TABS = [
   ['base', 'База', '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/>'],
   ['eat', 'Питание', '<path d="M7 3v7M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21v-8M17 13c-2 0-3-2-3-5s1-5 3-5v10"/>'],
   ['progress', 'Прогресс', '<path d="M4 19h16M5 15l4-5 4 3 6-8"/>'],
-  ['profile', 'Профиль', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
 ];
+/** Вход в профиль: значок в верхнем углу каждой вкладки. Нужен он редко, поэтому места внизу не занимает. */
+const ME = '<button type="button" class="me" data-do="go" data-v="profile" aria-label="Профиль"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg></button>';
 // Экраны знакомства. Если тем временем с другого устройства пришёл дневник, они уже не нужны
 const FIRST = ['welcome', 'help', 'quiz', 'advice', 'direction', 'list', 'about', 'homeGear', 'weights', 'setup'];
 const WAIT = 600; // мс: ждём дольше, значит, показываем, что идёт загрузка
@@ -164,7 +165,7 @@ class App {
     const opened = new Set(top ? [] : [...view.querySelectorAll('details[data-open][open]')].map(x => x.dataset.open));
     view.innerHTML = html;
     for (const x of view.querySelectorAll('details[data-open]')) x.open = opened.has(x.dataset.open);
-    this.#drawNav();
+    this.#drawMenu();
     document.body.classList.toggle('focus', !!screen.focus);
     decorate(view, !!this.festive, this.#route.name);
     telegram.showBack(this.#stack.length > 0 || this.#route.name === 'report');
@@ -203,7 +204,7 @@ class App {
     this.#shown = this.#route;
     view.classList.remove('busy');
     view.innerHTML = header(this.backButton() + html).replace('class="band"', `class="${cls}"`);
-    this.#drawNav();
+    this.#drawMenu();
     telegram.showBack(this.#stack.length > 0);
   }
 
@@ -228,9 +229,14 @@ class App {
     nav.hidden = false;
   }
 
-  #drawNav() {
+  /** Вкладки внизу и значок профиля вверху. */
+  #drawMenu() {
     nav.hidden = !!this.#screen.focus;
     nav.innerHTML = `<div>${TABS.filter(([name]) => name !== 'eat' || this.coach.diet.shown).map(([name, text, icon]) => `<button type="button" data-do="go" data-v="${name}"${this.#tab === name ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${text}</button>`).join('')}</div>`;
+    const top = TABS.some(([name]) => name === this.#route.name) && view.querySelector('header.band');
+    if (!top) return;
+    top.classList.add('with-me');
+    top.insertAdjacentHTML('beforeend', ME);
   }
 
   backButton() { return this.#stack.length && !this.nativeBack ? `<div class="top">${button('back', '', 'Назад', { cls: 'back' })}</div>` : ''; }
@@ -286,7 +292,7 @@ class App {
       this.store.save();
       return this.render();
     }
-    if (name === 'go') return ['plan', 'maxes', 'past', 'help', 'menu', 'week', 'norm', 'diets', 'products', 'ranks'].includes(value) ? this.push(value) : this.open(value);
+    if (name === 'go') return TABS.some(([tab]) => tab === value) ? this.open(value) : this.push(value); // не вкладка: «Назад» вернёт обратно
     if (name === 'base' && value === 'food' && this.coach.diet.shown) return this.push('eat');
     if (name === 'base') return this.push('base', { kind: value }); // сразу нужный раздел «Базы»
     if (name === 'hideTip') {
@@ -313,7 +319,8 @@ class App {
     document.addEventListener('click', event => {
       const target = event.target.closest('[data-do]'), link = event.target.closest('a[href^=http]');
       if (link) { event.preventDefault(); return telegram.openLink(link.href); }
-      if (!target || (view.contains(target) && !this.#live)) return;
+      const ready = target?.matches('.me') ? this.#route?.name !== 'profile' : !view.contains(target) || this.#live; // значок профиля, как и вкладки внизу, загрузки не ждёт
+      if (!target || !ready) return;
       const field = document.activeElement;
       if (field?.matches?.('input') && field !== target) field.blur(); // сначала сохраняем набранное
       this.#run(target.dataset.do, target.dataset.v);
