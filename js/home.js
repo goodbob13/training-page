@@ -66,7 +66,29 @@ const SPLITS = {
     [['Лесенка', 'ladder'], ['Интервалы 15 на 15', 'short core1'], ['Сила на много повторов', 'squat0+hpush0 vpull0+hinge0 lunge0+vpush0 core0'], ['Долгая работа', 'long']],
   ],
 };
-const SCHEDULE = { 3: 'Пн, Ср, Пт', 4: 'Пн, Вт, Чт, Пт' };
+/** Та же работа за два дня: каждое движение встречается дважды, пары экономят время. У выносливости сначала дыхание, потом сила. */
+const TWO_DAYS = {
+  strength: [
+    [['Всё тело: приседания', 'squat0 hpush0 hpull0 hinge0 core0'], ['Всё тело: выпады', 'lunge0 vpush0+vpull0 hinge1 hpush1 core1']],
+    [['Приседания, жим и тяга', 'squat0 vpull0+hpush0 hinge0 hpull0 core0'], ['Таз, плечи и спина', 'hinge1 vpush0+vpull1 lunge0 hpush1 core1']],
+    [['Приседания и верх, тяжёлый день', 'squat0 vpull0+hpush0 hinge0 core0'], ['Таз и верх, больше подходов', 'hinge1 hpull0+vpush0 squat1 hpush1+vpull1 core2']],
+  ],
+  relief: [
+    [['Всё тело: приседания', 'squat0+hpush0 hinge0+hpull0 vpush0+core0 fin0'], ['Всё тело: выпады', 'lunge0+vpull0 hinge1+hpush1 side0+core1 fin1']],
+    [['Всё тело: приседания', 'squat0+hpush0 hinge0+hpull0 vpush0+core0 bi0+tri0 fin0'], ['Всё тело: выпады', 'lunge0+vpull0 hinge1+hpush1 hpull1+calf0 side0+core1 fin1']],
+    [['Всё тело: приседания', 'squat0+vpull0 hinge0+hpush0 hpull0+vpush0 bi0+tri0 core0 fin0'], ['Всё тело: выпады', 'lunge0+hpush1 hinge1+vpull1 squat1+rear0 side0+calf0 core2 fin1']],
+  ],
+  endurance: [
+    [['Круги и сила', 'circle hpull0+core0'], ['Интервалы и сила', 'half squat0+hpush0 hinge0+core1']],
+    [['Круги на время и сила', 'circle hpull0+hpush0 lunge0+core0'], ['Интервалы 20 на 10 и сила', 'tabata squat0+vpush0 hinge0+vpull0 core1']],
+    [['Лесенка и сила', 'ladder squat0+hpush0 hpull0+core0'], ['Долгая работа и сила', 'long lunge0+vpush0 hinge0+vpull0 core1']],
+  ],
+};
+const SCHEDULE = { 2: 'Пн и Чт или Вт и Пт', 3: 'Пн, Ср, Пт', 4: 'Пн, Вт, Чт, Пт' };
+/** Дни недели для этой цели и уровня. two: человек выбрал два дня. */
+const splitOf = (goal, rank, two) => (two ? TWO_DAYS : SPLITS)[goal][rank];
+/** Сколько дней в обычной программе, не двухдневной. */
+export const usualDays = (goal, level) => SPLITS[goal][LEVELS.indexOf(level)].length;
 
 /** Выполнено ли условие: «bar&bands», «bells|kettle», «!bells». Пустое условие выполнено всегда. */
 export function has(rule, gear) {
@@ -80,8 +102,8 @@ function uses(rule, gear) {
 }
 const parse = entry => { const [rule, rest] = entry.split(':'), [name, dose] = rest.split('='); return { rule, name, dose }; };
 
-/** Ключ программы: цель, уровень, снаряды. Например hm_relief_beginner_bells-bar. */
-export const homeKey = (goal, level, gear) => ['hm', goal, level, GEAR.filter(x => gear.includes(x)).join('-') || 'none'].join('_');
+/** Ключ программы: цель, уровень, снаряды. Например hm_relief_beginner_bells-bar, а на два дня hm_relief_beginner_bells-bar_2. */
+export const homeKey = (goal, level, gear, two = false) => ['hm', goal, level, GEAR.filter(x => gear.includes(x)).join('-') || 'none', ...two ? [2] : []].join('_');
 /** Все наборы снарядов, включая пустой. */
 export const GEAR_SETS = Array.from({ length: 2 ** GEAR.length }, (_, bits) => GEAR.filter((_, i) => bits & (1 << i)));
 
@@ -91,8 +113,8 @@ const mins = n => `${n} ${plural(n, 'минута', 'минуты', 'минут'
 const gearText = gear => gear.map(x => GEAR_NAMES[x]).join(', ').replace(/, ([^,]+)$/, ' и $1');
 
 class Builder {
-  constructor(data, names, goal, level, gear) {
-    Object.assign(this, { data, names, goal, level, gear, rank: LEVELS.indexOf(level), used: new Set(), volume: new Map() });
+  constructor(data, names, goal, level, gear, two) {
+    Object.assign(this, { data, names, goal, level, gear, two, rank: LEVELS.indexOf(level), used: new Set(), volume: new Map() });
   }
 
   /** Упражнение на место в дне. Сначала варианты со снарядом, вес тела берём, когда снаряда нет или он там уместен. */
@@ -116,6 +138,7 @@ class Builder {
   item(pattern, found, week, group, rest) {
     const { goal, rank } = this, move = this.data.moves[found.name], extra = EXTRAS.has(pattern);
     let sets = extra ? EXTRA_SETS[rank][week] : SETS[goal][rank][week];
+    if (this.two) sets = Math.min(sets, 4); // за раз и так много упражнений: пятый подход растянул бы тренировку за полтора часа
     if (move.kind === 'bal' && goal === 'strength') sets += 2; // махи: коротко и мощно, зато чаще
     if (week < WEEKS - 1) for (const [muscle, part] of Object.entries(move.muscles)) this.volume.set(muscle, (this.volume.get(muscle) ?? 0) + sets * part / (WEEKS - 1));
     const share = move.kind === 'max' ? SHARE[goal][week] : 0;
@@ -226,7 +249,7 @@ class Builder {
   }
 
   build() {
-    const { goal, gear, rank, data } = this, split = SPLITS[goal][rank];
+    const { goal, gear, rank, data } = this, split = splitOf(goal, rank, this.two);
     const weeks = PHASES.map((phase, week) => [phase, split.map((day, i) => {
       const last = week === WEEKS - 1 && i === split.length - 1;
       if (goal === 'endurance' && last) { // проверка выносливости: тот же круг, что в первый день
@@ -243,10 +266,11 @@ class Builder {
       cards: [
         used.length && ['Зачем каждый снаряд', used.map(x => `• ${upper(GEAR_NAMES[x])}. ${upper(data.roles[x][goal])}.`).join('\n')],
         idle.length && ['Что осталось в стороне', idle.map(x => `• ${upper(GEAR_NAMES[x])}. ${upper(data.idle[x])}.`).join('\n')],
+        this.two && ['Хватит ли двух дней', TWO_TEXT[goal][rank]],
         ['Как прибавлять', PROGRESS[goal]],
         !gear.length && goal !== 'endurance' && ['Без турника мало тяг', 'Спине дома труднее всего найти нагрузку. Турник или одна резинка заметно расширят программу.'],
       ].filter(Boolean),
-      src: [...data.goalSources[goal], ...used.map(x => data.gearSources[x]).filter(Boolean)].map(x => data.sources[x]),
+      src: [...this.two ? TWO_SOURCES[goal] : [], ...[...data.goalSources[goal], ...used.map(x => data.gearSources[x]).filter(Boolean)].map(x => data.sources[x])],
     };
   }
 
@@ -273,6 +297,22 @@ const ABOUT = {
   strength: ['Три разные тренировки всего тела. Учим движения и понемногу усложняем.', 'Три тренировки всего тела с долгим отдыхом. Каждое движение два раза в неделю.', 'Верх и низ по два раза в неделю: тяжёлый день и день с большим числом подходов.'],
   endurance: ['Круги, интервалы и один спокойный день с силовой и ходьбой.', 'Круги, интервалы, силовая на много повторов и работа по минутам.', 'Лесенка, короткие интервалы, силовая и долгая работа без остановок.'],
 };
+const ABOUT_TWO = {
+  relief: 'Две тренировки всего тела. Упражнения идут парами, в конце короткий комплекс на дыхание.',
+  strength: 'Две тренировки всего тела: каждое движение встречается дважды в неделю.',
+  endurance: 'В каждой тренировке сначала работа на дыхание, потом силовые упражнения парами.',
+};
+const WALK = ' В остальные дни больше ходи пешком: это помогает и сердцу, и восстановлению.';
+const TWO_TEXT = {
+  relief: ['Да. В первый год мышцы отзываются и на две тренировки в неделю.', 'Да, но за тренировку нужно сделать больше, поэтому упражнения идут парами и отдыха мало.', 'Чтобы сохранить мышцы, да. Расти они будут медленно.'].map(x => x + WALK),
+  strength: ['Да. В первый год сила растёт и от двух тренировок: ты учишься движениям, а мышцы успевают отдохнуть.', 'Да, но тренировки длиннее: все главные движения нужно сделать дважды.', 'Чтобы удержать силу, да. Новые рекорды чаще приходят на трёх-четырёх днях.'],
+  endurance: ['Да. Интервалы два раза в неделю за два месяца подняли выносливость почти так же, как три раза.', 'Да, но обе тренировки плотные: сначала дыхание, потом сила.', 'Чтобы держать форму, да. Для заметного роста добавь ещё хотя бы одну долгую спокойную тренировку.'].map(x => x + WALK),
+};
+const TWO_SOURCES = {
+  relief: [['Айверсен, 2021: сколько нужно, когда мало времени', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8449772']],
+  strength: [['Пелланд: объём и частота, 67 исследований', 'https://sportrxiv.org/index.php/server/preprint/view/460']],
+  endurance: [['Ставрину, 2018: интервалы 2 и 3 раза в неделю', 'https://pubmed.ncbi.nlm.nih.gov/29396978/']],
+};
 const AFTER = {
   relief: 'Сравни повторы с первой неделей и фото с начала цикла. Повтори цикл с новыми максимумами или возьми четыре недели силы, а потом вернись.',
   strength: 'Повтори цикл: повторы посчитаю от новых максимумов. Через 2–3 цикла смени цель или добавь снаряд: телу нужен новый вес.',
@@ -293,27 +333,55 @@ function belongs(when, p) {
   });
 }
 
-/** Программа, недели которой считаются, только когда к ней обратились: всего их 288, а человеку нужна одна. */
-function lazyProgram(data, names, goal, level, gear) {
-  const rank = LEVELS.indexOf(level), dpw = SPLITS[goal][rank].length;
+/** Программа, недели которой считаются, только когда к ней обратились: всего их 576, а человеку нужна одна. */
+function lazyProgram(data, names, goal, level, gear, two) {
+  const rank = LEVELS.indexOf(level), dpw = splitOf(goal, rank, two).length;
   const program = {
-    key: homeKey(goal, level, gear), level, focus: goal, goal: GOAL_TEXTS[goal], gear, dpw, k: [0, 0.04, 0.03][rank], weekCount: WEEKS,
-    about: ABOUT[goal][rank], after: AFTER[goal], schedule: SCHEDULE[dpw], kind: '', coach: '', own: 1, traits: [], lower: 0,
+    key: homeKey(goal, level, gear, two), level, focus: goal, goal: GOAL_TEXTS[goal], gear, dpw, k: [0, 0.04, 0.03][rank], weekCount: WEEKS,
+    about: two ? ABOUT_TWO[goal] : ABOUT[goal][rank], after: AFTER[goal], schedule: SCHEDULE[dpw], kind: '', coach: '', own: 1, traits: [], lower: 0,
   };
+  Object.defineProperty(program, 'shelf', { value: data }); // отсюда замены: что ещё подходит к этим снарядам
   let built;
   for (const key of ['title', 'used', 'idle', 'weeks', 'minutes', 'maxes', 'vol', 'cards', 'src']) {
-    Object.defineProperty(program, key, { enumerable: true, get: () => (built ??= new Builder(data, names, goal, level, gear).build())[key] });
+    Object.defineProperty(program, key, { enumerable: true, get: () => (built ??= new Builder(data, names, goal, level, gear, two).build())[key] });
   }
   return program;
+}
+
+// ---------- Замены ----------
+const WITHOUT = rule => rule.split('|').map(part => part.split('&').filter(x => x[0] !== '!').join('&')).join('|'); // «гантелей нет» значит «и так можно»
+
+/** Есть ли у человека снаряд для домашнего упражнения. */
+export const homeFits = ({ shelf, gear }, name) => Object.values(shelf.pool).flat(2).map(parse).some(x => x.name === name && has(WITHOUT(x.rule), gear));
+
+/** Чем заменить домашнее упражнение: то же место в дне, те же снаряды, свой уровень или проще. [{name, about}] */
+export function homePeers({ shelf, gear, level, focus }, name) {
+  const rank = LEVELS.indexOf(level), patterns = Object.values(shelf.pool).filter(x => x.flat().some(entry => parse(entry).name === name)), found = new Map();
+  for (let r = rank; r >= 0; r--) for (const entry of patterns.flatMap(x => x[r])) {
+    const { rule, name: other } = parse(entry), bare = WITHOUT(rule);
+    if (other === name || found.has(other) || !has(bare, gear) || (focus === 'endurance' && shelf.moves[other].light)) continue;
+    const need = uses(bare, gear);
+    found.set(other, { name: other, about: `${r < rank ? 'Движение проще. ' : ''}${need.length ? `Что нужно: ${gearText(need)}` : 'Снаряды не нужны'}` });
+  }
+  return [...found.values()];
+}
+
+/** То же место в домашнем дне, но другое упражнение: повторы зависят от того, чем оно нагружает. */
+export function homeItem({ shelf, level, focus }, item, name) {
+  const move = shelf.moves[name], rank = LEVELS.indexOf(level), old = shelf.moves[item.name];
+  if (!move || !old) return item;
+  const same = move.kind === old.kind && !item.pct, count = same ? item.reps.replace(old.unit, '') : REPS[focus][move.kind][rank];
+  const rir = item.rir ?? 2; // у подтягиваний и отжиманий запас задан долей от максимума, это примерно два повтора
+  return { ...item, name, swapped: item.name, reps: count + move.unit, pct: 0, base: '', kind: '', rir, tip: move.tip, harder: move.up, loaded: move.kind === 'load' || move.kind === 'bal' };
 }
 
 /** Направление «Дома» в том же виде, что бодибилдинг, пауэрлифтинг и кроссфит. */
 export function buildHome(data) {
   const ex = [], index = new Map();
   const names = { of(name) { if (!index.has(name)) { index.set(name, ex.length); ex.push([name, 0, data.moves[name]?.tip ?? '']); } return index.get(name); } };
-  const programs = HOME_GOALS.flatMap(goal => LEVELS.flatMap(level => GEAR_SETS.map(gear => lazyProgram(data, names, goal, level, gear))));
+  const programs = [false, true].flatMap(two => HOME_GOALS.flatMap(goal => LEVELS.flatMap(level => GEAR_SETS.map(gear => lazyProgram(data, names, goal, level, gear, two)))));
   // У тренера в списке только программы с одним снарядом, иначе их были бы десятки
-  const simple = programs.filter(p => p.gear.length < 2);
+  const simple = programs.filter(p => p.gear.length < 2 && p.dpw > 2);
   const coaches = data.coaches.map(coach => ({ ...coach, get progs() { return simple.filter(p => belongs(coach.when, p)).map(p => p.key); } }));
   return { ...data, programs, ex, tech: [], coaches, authors: p => coaches.filter(c => belongs(c.when, p)) };
 }

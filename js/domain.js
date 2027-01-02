@@ -250,7 +250,7 @@ export const FIRST_CHOICE = new Set([
   'pl_general_beg_wave', 'pl_squat_beg_wave', 'pl_bench_beg_wave', 'pl_deadlift_beg_wave',
   'pl_general_int_classic', 'pl_squat_int_classic', 'pl_bench_int_classic', 'pl_deadlift_int_classic',
   'pl_general_adv_top', 'pl_squat_adv_top', 'pl_bench_adv_top', 'pl_deadlift_adv_top',
-  'bb_beg_fullbody', 'bb_int_upper_lower', 'bb_adv_power', 'up_beg_three', 'up_int_four', 'up_adv_three', 'cf_start', 'cf_classic', 'cf_competition',
+  'bb_beg_fullbody', 'bb_int_upper_lower', 'bb_adv_power', 'up_beg_three', 'up_int_four', 'bb_two_beg', 'bb_two_int', 'bb_two_adv', 'pl_two_beg', 'pl_two_int', 'up_beg_two', 'up_two_int', 'up_two_adv', 'cf_two_start', 'cf_two_classic', 'up_adv_three', 'cf_start', 'cf_classic', 'cf_competition',
 ]);
 const DEFAULT_FOCUS = { pl: ['general'], bb: ['general'], up: ['general'], cf: ['general', 'base', 'competition'] };
 const LEVEL_REASON = {
@@ -329,7 +329,7 @@ function score(program, a, level, focus, days) {
     if (count('run', 'gymnastics')) rule(-5);
     if (has('gentle')) rule(3, 'мало прыжков и бега: бережёт суставы');
   } else if (a.heavy && program.sport === 'pl' && program.dpw <= 3) {
-    rule(1, 'три дня: после больших весов есть время восстановиться');
+    rule(1, 'между тяжёлыми тренировками есть время восстановиться');
   }
 
   // Пол: проценты и формулы у мужчин и женщин одинаковы, меняется только акцент

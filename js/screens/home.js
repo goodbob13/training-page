@@ -1,6 +1,6 @@
 // Домашние тренировки: цель, что есть дома и программа под это. Одни и те же вопросы стоят в подборе и во вкладке «Программы».
-import { GEAR, GEAR_NAMES, HOME_GOALS } from '../home.js';
-import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, minutes, plural, programCard, prose, sportAbout, sportButtons, weeks } from '../ui.js';
+import { GEAR, GEAR_NAMES, HOME_GOALS, usualDays } from '../home.js';
+import { FOCUS, LEVEL_SHORT, ask, button, days, esc, face, facet, header, kg, levelButtons, minutes, paceNote, plural, programCard, prose, sportAbout, sportButtons, weeks } from '../ui.js';
 
 const GOALS = {
   relief: ['Рельеф', 'меньше жира, заметнее мышцы'],
@@ -21,13 +21,15 @@ const upper = text => text[0].toUpperCase() + text.slice(1);
 const gearChecks = own => `<div class="gear" role="group" aria-label="Что есть дома">${GEAR.map(x => button('homeGear', x,
   `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[x]}</svg><b>${upper(GEAR_NAMES[x])}</b>`, { pressed: own.includes(x) })).join('')}</div>`;
 const goalFacet = goal => facet('Цель', 'homeGoal', HOME_GOALS.map(x => [x, FOCUS.hm[x]]), goal);
+/** Обычная программа на 3 или 4 дня, как задумано для этого уровня, или вариант на два. */
+const dayFacet = (goal, level, wanted) => goal ? facet('Тренировок в неделю', 'homeDays', [[2, days(2)], ['', days(usualDays(goal, level))]], wanted ?? '') : '';
 const facts = p => `${days(p.dpw)} в неделю, ${weeks(p.weekCount)}, тренировка ${minutes(...p.minutes)}`;
 
 // ---------- Подбор ----------
 /** Экран подбора: сначала вопрос о цели, потом о снарядах, потом программа. */
 export function homePick({ app, params }) {
-  const { goal, gear } = saved(app.coach), step = params.homeStep ?? (!goal ? 'goal' : !gear ? 'gear' : 'program');
-  return { goal: askGoal, gear: askGear, program: advice }[step](app, goal, gear ?? []);
+  const { goal, gear, days: wanted } = saved(app.coach), step = params.homeStep ?? (!goal ? 'goal' : !gear ? 'gear' : 'program');
+  return { goal: askGoal, gear: askGear, program: advice }[step](app, goal, gear ?? [], wanted);
 }
 
 const askGoal = app => ask(`<div class="hero">${face(app.festive)}<div><p>Тренировки дома</p><h1 tabindex="-1">Какая у тебя цель?</h1></div></div>
@@ -38,13 +40,13 @@ const askGear = (app, goal, gear) => ask(`<div class="top"><span>${GOALS[goal][0
   <h1 tabindex="-1">Что есть дома?</h1><p>Отметь всё, что есть. Возьму только то, что сочетается и помогает цели. Ничего нет? Составлю программу с весом тела.</p>
   ${gearChecks(gear)}${button('homeDone', '', gear.length ? 'Подобрать программу' : 'Снарядов нет, подобрать', { cls: 'go' })}`);
 
-function advice(app, goal, gear) {
-  const { coach } = app, { athlete, level } = coach, p = coach.homeProgram({ goal, gear });
+function advice(app, goal, gear, wanted) {
+  const { coach } = app, { athlete, level } = coach, p = coach.homeProgram({ goal, gear, days: wanted });
   const who = `${athlete.sex === 'male' ? 'мужчина' : 'женщина'}, ${plural(athlete.age, 'год', 'года', 'лет')}, ${kg(athlete.weight)}, уровень ${LEVEL_SHORT[level]}`;
   return `${header(`<div class="hero">${face(app.festive)}<div><p>Советую программу для дома</p><h1 tabindex="-1">${esc(p.title)}</h1></div></div>
-      <p>${esc(p.goal)}. ${upper(facts(p))}.</p>${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
+      <p>${esc(p.goal)}. ${upper(facts(p))}.</p>${paceNote(p, level)}${button('choose', p.key, 'Выбрать эту программу', { cls: 'go' })}
       <div>${button('details', p.key, 'Посмотреть её целиком', { cls: 'plain' })}</div>`)}<main>
-    <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', 'hm')}${sportAbout('hm')}${goalFacet(goal)}
+    <section class="band"><div class="in"><h2>Что тебе нужно?</h2>${sportButtons('sport', 'hm')}${sportAbout('hm')}${goalFacet(goal)}${dayFacet(goal, level, wanted)}
       <div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}</div></div></section>
     <section class="band soft"><div class="in"><h2>Почему такая программа</h2>${prose(p.about)}${p.cards.filter(([title]) => title !== 'Как прибавлять').map(([title, text]) => `<div><h3>${esc(title)}</h3>${prose(text)}</div>`).join('')}
       <p>Уровень по анкете: ${who}. ${button('go', 'profile', 'Изменить анкету', { cls: 'plain' })}</p>
@@ -54,30 +56,34 @@ function advice(app, goal, gear) {
 // ---------- Вкладка «Программы» ----------
 /** levels: показать выбор уровня, если его нет выше на экране. */
 export function homeFilter(coach, view, levels = true) {
-  const { goal, gear = [] } = saved(coach), p = goal && coach.homeProgram({ goal, gear, level: view.level });
+  const { goal, gear = [], days: wanted } = saved(coach), p = goal && coach.homeProgram({ goal, gear, days: wanted, level: view.level });
   return `${levels ? levelButtons(view.level) : ''}
-    ${goalFacet(goal)}<div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}<p class="mut">Ничего нет? Не отмечай ничего: будет программа с весом тела.</p></div>
+    ${goalFacet(goal)}${dayFacet(goal, view.level, wanted)}<div class="facet"><h3>Что есть дома</h3>${gearChecks(gear)}<p class="mut">Ничего нет? Не отмечай ничего: будет программа с весом тела.</p></div>
     ${p ? `<h2>Твоя программа</h2><div class="pick">${programCard('program', p, `Тренировка ${minutes(...p.minutes)}`)}</div>` : '<p class="note">Выбери цель, и я покажу программу под твои снаряды.</p>'}`;
 }
 
 /** Действия общие для обоих экранов. */
 export const homeActions = {
   homeGoal({ app, params }, goal) {
-    const { gear } = saved(app.coach);
+    const own = saved(app.coach), { gear } = own;
     params.homeStep = gear ? null : 'gear';
-    app.coach.saveWishes({ home: { goal, gear } });
+    app.coach.saveWishes({ home: { ...own, goal } });
     return app.render({ top: !gear });
   },
   homeGear({ app }, name) {
-    const { goal, gear = [] } = saved(app.coach);
-    app.coach.saveWishes({ home: { goal, gear: GEAR.filter(x => gear.includes(x) !== (x === name)) } });
+    const own = saved(app.coach), { gear = [] } = own;
+    app.coach.saveWishes({ home: { ...own, gear: GEAR.filter(x => gear.includes(x) !== (x === name)) } });
+    return app.render();
+  },
+  homeDays({ app }, n) {
+    app.coach.saveWishes({ home: { ...saved(app.coach), days: +n || null } });
     return app.render();
   },
   homeStep: ({ app, params }, step) => { params.homeStep = step; return app.render({ top: true }); },
   homeDone({ app, params }) {
-    const { goal, gear = [] } = saved(app.coach);
+    const own = saved(app.coach);
     params.homeStep = null;
-    app.coach.saveWishes({ home: { goal, gear } });
+    app.coach.saveWishes({ home: { ...own, gear: own.gear ?? [] } });
     return app.render({ top: true });
   },
 };
@@ -85,7 +91,7 @@ export const homeActions = {
 /** «Не знаю, что выбрать», дальше дома: что есть и что важнее, одним экраном. Рельеф отмечен заранее. */
 export const homeGear = {
   focus: true,
-  open: ({ app }) => { const { goal, gear } = saved(app.coach); app.coach.saveWishes({ home: { goal: goal ?? 'relief', gear: gear ?? [] } }); },
+  open: ({ app }) => { const own = saved(app.coach); app.coach.saveWishes({ home: { ...own, goal: own.goal ?? 'relief', gear: own.gear ?? [] } }); },
 
   render({ app }) {
     const { goal, gear } = saved(app.coach);

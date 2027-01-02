@@ -1,5 +1,6 @@
 // Кирпичики экранов: слова, числа, штанга с блинами, таблица дня, поля.
 import { BAR, REP_LIFTS, STRENGTH, isTimed, targetReps, usesMax, workingWeight } from './domain.js';
+import { canSwap } from './swap.js';
 import { DERIVED, ESTIMATED, TESTED, PLANNED, CALIBRATED } from './coach.js';
 import { DIRECTIONS } from './directions.js';
 import { plural } from './words.js';
@@ -7,8 +8,8 @@ import { plural } from './words.js';
 export { plural };
 
 // ---------- Слова ----------
-export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
-  pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
+export const SPORT = { bb: ['Бодибилдинг', '58 программ'], up: ['Только верх', '27 программ', 'тренировки верха'],
+  pl: ['Пауэрлифтинг', '79 программ'], cf: ['Кроссфит', '20 программ'],
   hm: ['Дома', 'снаряды или свой вес', 'домашние тренировки'] };
 /** Кто из героев стоит за направлением. */
 const PORTRAIT = { bb: 'bodibilder', up: 'brusya', pl: 'paver', cf: 'krossfit', hm: 'turnik' };
@@ -104,8 +105,28 @@ export const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src=
 export const portrait = sport => `<span class="portrait ${sport}">${picture(PORTRAIT[sport])}</span>`;
 export const sportButtons = (action, active) => `<div class="sports" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${picture(PORTRAIT[key])}<b>${name}</b><small>${count}</small>`, { pressed: key === active, cls: `tile ${key}` })).join('')}</div>`;
+// ---------- Два дня в неделю: чего ждать ----------
+/** [метка в списке, заголовок, пояснение] или null. level: уровень человека, если он известен и выше уровня программы, верим ему. */
+export function paceOf(p, level) {
+  if (p.dpw !== 2) return null;
+  const rank = Math.max(...[p.level, level].map(x => Object.keys(LEVEL).indexOf(x)));
+  if (rank === 2) {
+    return ['Поддержание или медленный рост', 'Два дня: поддержание или медленный рост',
+      'Когда за плечами больше пяти лет тренировок, двух дней в неделю обычно хватает, чтобы сохранить форму или прибавлять понемногу. Хочешь максимум, выбирай программу на 3–5 дней.'];
+  }
+  if (!rank) return null;
+  return p.traits.includes('short') ? ['Короткие тренировки, мало подходов', 'Короткие тренировки, мало подходов',
+    'Расти можно и на двух днях. Эта программа нарочно короткая: только главное. Прибавлять будешь спокойнее, чем в насыщенных программах на два дня.']
+    : ['Плотные тренировки', 'Тренировки плотнее обычных',
+      `Расти можно и на двух днях. Но вся работа недели помещается в две тренировки, поэтому они насыщенные: ${minutes(...p.minutes)} без лишних пауз. Старайся не пропускать: один пропуск это половина недели.`];
+}
+/** Заметная плашка на странице программы и в совете. */
+export function paceNote(p, level) {
+  const pace = paceOf(p, level);
+  return pace ? `<div class="note pace" role="note"><h3>${pace[1]}</h3><p>${pace[2]}</p></div>` : '';
+}
 /** Программа в списке: название, цель и сколько раз в неделю. more: строки внизу карточки. */
-export const programCard = (action, p, author, more = '') => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small>${more}</span>`
+export const programCard = (action, p, author, more = '') => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small>${paceOf(p) ? `<small class="pace-tag">${paceOf(p)[0]}</small>` : ''}${more}</span>`
   + `<span class="dd"><strong>${p.dpw}</strong>${days(p.dpw).split('\u00a0')[1]}<br>в неделю</span>`, { cls: 'prog' });
 export const sportAbout = sport => `<p class="mut">${DIRECTIONS[sport].short}</p>`; // кратко о направлении под кнопками
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;
@@ -187,7 +208,7 @@ function miniBar(weight, step) {
 /** Самые тяжёлые подходы со штангой, по одному на упражнение: [{item, weight}]. */
 export function heaviest(items, maxes, step) {
   const top = new Map();
-  for (const item of items) if (usesMax(item) && maxes[item.base] && !(top.get(item.name)?.pct >= item.pct)) top.set(item.name, item);
+  for (const item of items) if (!item.skip && usesMax(item) && maxes[item.base] && !(top.get(item.name)?.pct >= item.pct)) top.set(item.name, item);
   return [...top.values()].slice(0, 8).map(item => ({ item, weight: workingWeight(item, item.sets, maxes, step) }));
 }
 
@@ -223,10 +244,17 @@ export function metconHtml(metcon, maxes, step) {
     + `<ul>${metcon.work.map(w => `<li>${fill(w, maxes, step)}</li>`).join('')}</ul>`;
 }
 
-function row(item, previous, first, maxes, step, coach, pictureOf) {
+/** Кнопка «Заменить» и напоминание, что стояло в программе. Только в сегодняшнем плане. */
+export function swapLine(item, i, coach) {
+  if (!coach || !(item.swapped || canSwap(coach.choices(i)))) return '';
+  const was = !item.swapped || item.metcon ? '' : item.skip ? 'Сегодня пропускаем' : item.swapped === item.name ? 'Сегодня легче обычного' : `Вместо: ${esc(lower(item.swapped))}`;
+  return `<div class="change">${was ? `<small>${was}</small>` : ''}${button('swap', i, item.metcon ? 'Заменить движение' : item.swapped ? 'Изменить' : 'Заменить', { cls: 'plain' })}</div>`;
+}
+
+function row(item, i, previous, first, maxes, step, coach, pictureOf) {
   if (item.metcon) {
     return `<tr><td colspan="4" class="mc"><b>Комплекс${item.metcon.label ? `. ${esc(item.metcon.label)}` : ''}</b>`
-      + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}</td></tr>`;
+      + `${metconHtml(item.metcon, maxes, step)}${item.tip ? `<small>${esc(item.tip)}</small>` : ''}${swapLine(item, i, coach)}</td></tr>`;
   }
   const reps = esc(item.reps), weight = workingWeight(item, item.sets, maxes, step);
   let sets = `${item.sets} × ${reps}`, load;
@@ -256,7 +284,8 @@ function row(item, previous, first, maxes, step, coach, pictureOf) {
   }
   const tip = previous?.name === item.name || !item.tip ? '' : `<small>${esc(item.tip)}</small>`;
   const tech = item.tech ? `<small><b>${first ? esc(item.tech) : 'Приём тот же, что выше.'}</b></small>` : '';
-  const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}`;
+  const about = `${item.group ? `<b class="g">${esc(item.group)}</b> ` : ''}${button('exercise', item.name, esc(item.name), { cls: 'plain name' })}${tip}${tech}${swapLine(item, i, coach)}`;
+  if (item.skip) return `<tr class="skip"><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td colspan="3">не делаем</td></tr>`;
   return `<tr><td>${pictureOf ? `<div class="who">${pictureOf(item)}<div>${about}</div></div>` : about}</td><td class="s" data-l="Подходы">${sets}</td>`
     + `<td class="w" data-l="Нагрузка">${load}</td><td data-l="Отдых">${restText(item.rest)}</td></tr>`;
 }
@@ -285,7 +314,7 @@ export function tableHelp(days) {
 /** coach и pictureOf нужны для сегодняшнего дня: тренер помнит прошлые веса и повторы, а картинка показывает упражнение. */
 export function dayTable(day, maxes, step, coach, pictureOf) {
   if (!day.items.length) return '<p>Без тренировки: сон, прогулка, вода.</p>';
-  const rows = day.items.map((item, i) => row(item, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
+  const rows = day.items.map((item, i) => row(item, i, day.items[i - 1], day.items.find(x => x.tech === item.tech) === item, maxes, step, coach, pictureOf));
   return `<table class="stack plan"><thead><tr><th>Упражнение</th><th>Подходы × повторы</th><th>Вес или запас сил</th><th>Отдых</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 

@@ -68,6 +68,7 @@ export const today = {
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
     look: ({ app }) => { const { prefs } = app.coach.state; prefs.hero = !prefs.hero; app.store.save(); return app.render(); },
     report: ({ app }) => app.push('report'),
+    swap: ({ app }, i) => app.push('swap', { index: +i }),
     details: ({ app }, key) => app.push('program', { key, plain: app.coach.explain }),
     change: async ({ app }) => {
       if (!await app.ask('Остановить программу?', 'Подберу другую. Максимумы и дневник сохранятся.', 'Подобрать другую', 'Оставить эту')) return;
@@ -101,12 +102,12 @@ export const plan = {
     if (!coach.current) return app.redirect('today');
     const { cycle, program } = coach.current, week = params.week ??= cycle.week;
     const past = new Map(coach.pastDays.filter(x => x.week === week && x.plan.items.length).map(x => [x.day, x]));
-    const maxes = coach.maxesAtWeek(program, week, cycle.week), lifts = heaviest(program.weeks[week].days.flatMap(d => d.items), maxes, coach.step);
+    const list = program.weeks[week].days.map((_, i) => coach.dayAt(week, i)), maxes = coach.maxesAtWeek(program, week, cycle.week), lifts = heaviest(list.flatMap(d => d.items), maxes, coach.step);
     return `${header(`${app.backButton()}<h1 tabindex="-1">${esc(program.title)}</h1>${weekButtons(program.weeks.length, week)}
         ${barPanel(lifts, params.lift ?? 0, coach.step, `, неделя ${week + 1}`, app.fresh(params, lifts))}`)}
       <main><section class="band"><div class="in"><h2>Неделя ${week + 1}. ${esc(phaseText(program.weeks[week].phase))}</h2>
       ${week > cycle.week ? '<p>Такие веса будут, если до этой недели всё сделать по плану.</p>' : ''}
-      <div class="days">${program.weeks[week].days.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}${week === cycle.week && i === cycle.day ? ' <span class="now">сейчас</span>' : ''}</h3>${past.has(i) ? `<p>${outcome(past.get(i))}. ${button('fix', past.get(i).id, 'Исправить', { cls: 'plain' })}</p>` : ''}${warmupButton(program, week, i)}${dayTable(day, maxes, coach.step)}</div>`).join('')}</div>${tableHelp(program.weeks[week].days)}</div></section></main>`;
+      <div class="days">${list.map((day, i) => `<div class="day"><h3>День ${i + 1}. ${esc(day.title)}${week === cycle.week && i === cycle.day ? ' <span class="now">сейчас</span>' : ''}</h3>${past.has(i) ? `<p>${outcome(past.get(i))}. ${button('fix', past.get(i).id, 'Исправить', { cls: 'plain' })}</p>` : ''}${warmupButton(program, week, i)}${dayTable(day, maxes, coach.step)}</div>`).join('')}</div>${tableHelp(list)}</div></section></main>`;
   },
 
   actions: {
