@@ -127,6 +127,11 @@ body:not(.focus) .ask { min-height: calc(100vh - var(--nav) - var(--safe-bottom)
 .face { width: 132px; height: 132px; border-radius: 50%; display: block; }
 .hero { display: flex; align-items: center; gap: 16px; }
 .hero .face { flex: none; width: 96px; height: 96px; }
+/* Персонаж в полный рост вместо круглого лица */
+.guest { flex: none; height: 168px; width: auto; max-width: 42%; object-fit: contain; }
+.coach { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 640px; }
+.coach > div { display: grid; gap: 12px; justify-items: start; }
+.coach .guest { height: 138px; margin-bottom: -4px; }
 .tiles { display: flex; flex-wrap: wrap; gap: 12px 32px; }
 .tiles .big { display: block; font-size: 40px; }
 .list { list-style: none; padding: 0; display: grid; gap: 10px; max-width: none; }
