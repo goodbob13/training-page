@@ -2,7 +2,7 @@
 import { plainDayTitle } from '../directions.js';
 import { arrange, helpful, monday, monthStart, suggested, weekdayOf } from '../schedule.js';
 import { timeOf } from '../weight.js';
-import { button, date, dayName, days as daysText, esc, header, plural } from '../ui.js';
+import { button, date, linkify, more, dayName, days as daysText, esc, header, plural } from '../ui.js';
 import { outcome } from './past.js';
 
 const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -60,6 +60,15 @@ const factsOf = ({ done, today }, plan) => ({ done, today, planned: new Map(plan
 const trainings = n => plural(n, 'тренировка', 'тренировки', 'тренировок');
 const mismatch = ({ current }, days) => `Программа рассчитана на ${daysText(current.program.dpw)} в неделю, а в отмеченные помещается ${trainings(days.length)}.`;
 
+/** Почему так расставляем. Длительные опыты и восстановление говорят о разном, показываем и то и другое. */
+const WHY = [
+  'После тяжёлой тренировки те же мышцы на следующий день слабее. В трёх опытах, по 10–12 тренированных мужчин, через 24 часа повторов или веса выходило меньше, а через 48–72 часа у большинства сила возвращалась: [1](https://coachsci.sdsu.edu/csa/vol123/mclester.htm), [2](https://pmc.ncbi.nlm.nih.gov/articles/PMC6719818/), [3](https://www.researchgate.net/publication/271135793_Resistance_Training_Recovery_Considerations_For_Single_Vs_Multi-joint_Movements_And_Upper_Vs_Lower_Body_Muscles).',
+  'Чем ближе к отказу, тем дольше восстановление: [подходы до отказа замедляют его на 24–48 часов](https://link.springer.com/article/10.1007/s00421-017-3725-7).',
+  'Если одна тренировка встала подряд, ничего страшного. За 6–12 недель при равной нагрузке дни подряд и дни с отдыхом дали одинаковый прирост: [12 недель, 30 человек](https://pubmed.ncbi.nlm.nih.gov/29967584/), [6 недель, 19 человек](https://www.scielo.br/j/rbcdh/a/TDz7yWk5ZSChb6gLbDCFyxN/?format=html&lang=en).',
+  'Стойкий спад связывают с частой однообразной работой на максимуме, например 10 предельных подъёмов каждый день две недели: [обзор 22 исследований](https://www.researchgate.net/publication/337841859_Overtraining_in_Resistance_Exercise_An_Exploratory_Systematic_Review_and_Methodological_Appraisal_of_the_Literature).',
+];
+const why = () => more('Почему с отдыхом', `<ul>${WHY.map(x => `<li>${linkify(x)}</li>`).join('')}</ul><p class="mut">Опыты небольшие, почти все на молодых мужчинах, поэтому это ориентир, а не точная граница. Веса в программе рассчитаны на отдохнувшие мышцы, так что отдых держим там же, где он в ней стоит.</p>`);
+
 // ---------- Экран ----------
 export const calendar = {
   tab: 'today',
@@ -114,7 +123,7 @@ function daysBand(coach, free, plan, setup) {
   }).join('');
   return `<section class="band${setup ? '' : ' soft'}"><div class="in"><h2>${setup ? 'Когда можешь?' : 'Дни тренировок'}</h2>
     <p>Отметь все дни, когда можешь прийти. Гантель стоит там, где будет тренировка.</p>
-    <div class="weekdays" role="group" aria-label="Когда можешь прийти">${row}</div>${restNote(coach, free, days, plan)}
+    <div class="weekdays" role="group" aria-label="Когда можешь прийти">${row}</div>${restNote(coach, free, days, plan)}<div>${why()}</div>
     ${setup ? button('accept', '', 'Поставить в календарь', { cls: 'go' }) : `<p class="mut">Не вышло в свой день? Приходи в другой: остальные тренировки сдвинутся сами, и отдых между ними останется.</p><div>${button('drop', '', 'Убрать календарь', { cls: 'plain' })}</div>`}</div></section>`;
 }
 

@@ -70,8 +70,6 @@ export function options(slot, taste) {
 }
 /** Можно ли собрать день: в каждый приём есть из чего выбрать. */
 export const possible = taste => [...new Set(Object.values(planOf(taste?.diet)).flat().map(([, slot]) => slot))].every(slot => options(slot, taste).length > 1);
-/** Можно ли ещё показывать эти блюда: список мог измениться на другом устройстве или в новой версии. */
-export const fits = (picks, taste) => { const off = bannedFoods(taste); return picks.every(id => DISHES[id] && plate(DISHES[id], taste, off)); };
 
 const sum = (items, i) => items.reduce((total, x) => total + FOODS[x.food][i] * x.amount / 100, 0);
 const facts = items => ({ protein: sum(items, 1), fat: sum(items, 2), carbs: sum(items, 3), kcal: sum(items, 4) });
@@ -100,10 +98,21 @@ export function buildDay(goal, picks, taste = {}) {
     move.forEach(([x, by]) => { x.amount += by; });
   }
   const meals = plates.map((items, i) => {
-    const { swaps, gone } = ready[i], dish = DISHES[picks[i]], main = items[0], eaten = items.filter(x => x.amount > 0), now = new Map(items.map(x => [x.from ?? x.food, x.food]));
-    return { name: names[i][0], dish, title: titleOf(dish, food => now.get(food)) || dish.name, art: main.from === dish.items[0].food ? PRODUCTS[main.food].art : dish.art, swaps, gone, traces: tracesOf(eaten, taste), items: eaten.map(x => ({ food: x.food, from: x.from ?? x.food, core: x.core, name: FOODS[x.food][0], amount: amountText(x) })), ...facts(eaten) };
+    const { swaps, gone } = ready[i], dish = DISHES[picks[i]], eaten = items.filter(x => x.amount > 0);
+    return { name: names[i][0], dish, ...faceOf(dish, items), swaps, gone, traces: tracesOf(eaten, taste), items: eaten.map(x => ({ food: x.food, from: x.from ?? x.food, core: x.core, name: FOODS[x.food][0], amount: amountText(x) })), ...facts(eaten) };
   });
   return { meals, total: facts(all) };
+}
+
+/** Название и рисунок блюда с учётом замен. */
+function faceOf(dish, items) {
+  const main = items[0], now = new Map(items.map(x => [x.from ?? x.food, x.food]));
+  return { title: titleOf(dish, food => now.get(food)) || dish.name, art: main.from === dish.items[0].food ? PRODUCTS[main.food].art : dish.art };
+}
+/** День коротко, без граммов: [{name, title, art}]. */
+export function outline(picks, taste) {
+  const off = bannedFoods(taste), names = planOf(taste.diet)[picks.length];
+  return picks.map((id, i) => ({ name: names[i][0], ...faceOf(DISHES[id], plate(DISHES[id], taste, off).items) }));
 }
 
 /** Где на упаковке надо проверить следы того, что человеку нельзя: [[продукт, [аллергены]]]. */
@@ -117,21 +126,82 @@ export function shortage(total, goal) {
   return { kcal: kcal > goal.kcal * 0.05 ? Math.round(kcal / 10) * 10 : 0, protein: protein > goal.protein * 0.08 ? Math.round(protein / 5) * 5 : 0 };
 }
 
-/** Блюда на день: каждый день другие, без повторов. turn сдвигает выбор, если человек попросил другой день. */
-export function pickDay(count, taste, seed) {
-  const diet = taste?.diet, used = new Set(), first = best(diet), plan = planOf(diet)[count];
-  return plan.map(([, slot], i) => {
-    const all = options(slot, taste), own = all.filter(x => first.includes(x.id)), list = own.length > plan.filter(x => x[1] === slot).length ? own : all;
-    for (let n = 0; n < list.length; n++) { const { id } = list[(seed * (slot === 'main' ? 3 : 1) + i * 5 + n) % list.length]; if (!used.has(id)) { used.add(id); return id; } }
-    return list[0].id;
-  });
+// ---------- Блюда по дням ----------
+const WEEK = 7, GAP = 6; // дней; характерные блюда диеты повторяем примерно раз в GAP дней
+const PROTEIN = { red: 'red', bird: 'bird', fish: 'fish', sea: 'fish' };
+/** На чём держится блюдо: [мясо, птица, рыба или что-то ещё, сам продукт]. По этому чередуем дни. */
+function baseOf({ slot, items }) {
+  const main = items.find(x => PROTEIN[PRODUCTS[x.food].kind])?.food, { kind } = PRODUCTS[main ?? items[0].food];
+  return [PROTEIN[kind] ?? (slot === 'main' ? 'plant' : kind), main ?? items[0].food];
+}
+/** Складывает списки в один так, чтобы каждый растянулся на всю длину. Списки начинаются с разных мест, иначе короткие сбились бы в кучу. */
+const spread = lists => lists.flatMap((list, i) => list.map((x, n) => [(n + (i + 1) * 0.618 % 1) / list.length, x])).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+const group = (list, by) => { const groups = new Map(); for (const x of list) groups.set(by(x), [...groups.get(by(x)) ?? [], x]); return [...groups.values()]; };
+
+/**
+ * Круг блюд для одного приёма: дни идут по нему подряд, поэтому блюдо вернётся, только когда пройдут остальные.
+ * Мясо, рыба, птица и остальное стоят вперемешку. Характерные для диеты блюда встречаются на круге несколько раз. perDay: сколько таких приёмов в дне.
+ */
+function circle(slot, taste, perDay) {
+  const all = options(slot, taste), first = best(taste?.diet), own = all.filter(x => first.includes(x.id)), wanted = GAP * perDay;
+  const often = own.length && own.length < wanted ? Math.max(1, Math.floor((all.length - own.length) / (wanted - own.length))) : 1;
+  const families = group(own.length >= wanted ? own : all, x => baseOf(x)[0]).map(family => spread(group(family, x => baseOf(x)[1]).map(same => spread(same.map(x => Array(own.includes(x) ? often : 1).fill(x.id))))));
+  return spread(families);
 }
 
-/** Следующее блюдо для замены: то, чего сегодня ещё нет. */
-export function another(picks, i, taste) {
-  const list = options(DISHES[picks[i]].slot, taste), at = list.findIndex(x => x.id === picks[i]);
-  for (let n = 1; n < list.length; n++) { const { id } = list[(at + n) % list.length]; if (!picks.includes(id)) return id; }
-  return picks[i];
+// Сытный ли день: белка должно хватить и на сушке, где его доля выше всего, а калорий на столько приёмов
+const SHARE = 0.3, RICH_SHARE = 0.32, ENERGY = { 3: 1900, 4: 3000, 5: 3600 };
+/** Что даёт блюдо, если налечь на белковые продукты, [ккал из белка, все ккал], и сколько в нём калорий самое большее. */
+function powerOf({ items }) {
+  const part = (i, take) => items.reduce((total, x) => total + FOODS[x.food][i] * take(x) / 100, 0), lean = x => FOODS[x.food][1] * 4 > FOODS[x.food][4] * 0.3 ? x.high : x.low;
+  return [part(1, lean) * 4, part(4, lean), part(4, x => x.high)];
+}
+
+/**
+ * Блюда на несколько дней: days это [[номер дня, сколько приёмов]], ответ: список блюд на каждый день.
+ * День всегда выходит один и тот же, с какого бы дня ни смотреть. turn: какой по счёту вариант недели попросил человек.
+ * kept: {день: блюда}, которые уже выбраны. Что из них теперь нельзя или не подходит по числу приёмов, меняем, остальное не трогаем.
+ */
+export function pickDays(days, taste = {}, kept = {}, turn = 0) {
+  const off = bannedFoods(taste), share = DIETS[taste.diet]?.protein > 2 ? RICH_SHARE : SHARE, circles = new Map(), powers = new Map(), busy = new Set(), ready = new Map();
+  const fits = id => DISHES[id] && plate(DISHES[id], taste, off), slotsOf = count => planOf(taste.diet)[count].map(([, slot]) => slot);
+  const power = id => powers.get(id) ?? powers.set(id, powerOf(fits(id))).get(id);
+  const hearty = picks => { const [protein, all, most] = [0, 1, 2].map(i => picks.reduce((total, id) => total + power(id)[i], 0)); return protein >= all * share && most >= ENERGY[picks.length]; };
+  /** Весь круг для приёма i, начиная с места этого дня. */
+  const from = (day, slots, i) => {
+    const slot = slots[i], perDay = slots.filter(x => x === slot).length, key = slot + perDay, list = circles.get(key) ?? circles.set(key, circle(slot, taste, perDay)).get(key);
+    const start = day * perDay + slots.slice(0, i).filter(x => x === slot).length + turn * (list.length > WEEK * perDay ? WEEK * perDay : 1);
+    return list.map((_, n) => list[(start + n) % list.length]);
+  };
+  const first = (day, slots) => slots.reduce((picks, _, i) => { const list = from(day, slots, i); return [...picks, list.find(id => !picks.includes(id)) ?? list[0]]; }, []);
+  /** День, которого человек не касался. Если он выходит не сытным, меняем одно блюдо, начиная с ужина, на то, чего нет в соседних днях. */
+  const fresh = (day, slots) => {
+    const picks = first(day, slots);
+    if (hearty(picks)) return picks;
+    const near = new Set([day - 1, day, day + 1].flatMap(x => first(x, slots)));
+    return slots.map((_, i) => i).reverse().flatMap(i => from(day, slots, i).filter(id => !near.has(id)).map(id => picks.map((old, n) => n === i ? id : old))).find(hearty) ?? picks;
+  };
+  /** День, который человек менял: его блюда остаются на своих местах, на свободные ставим то, чего на неделе ещё нет. */
+  const mended = (day, slots, was) => {
+    const left = [...new Set(was)].filter(fits), take = (slot, i) => { const at = left.findIndex(id => DISHES[id].slot === slot && (was.length !== slots.length || id === was[i])); return at < 0 ? null : left.splice(at, 1)[0]; };
+    const picks = slots.map(take);
+    picks.forEach((id, i) => { if (!id) { const list = from(day, slots, i); picks[i] = list.find(x => !busy.has(x) && !picks.includes(x)) ?? list.find(x => !picks.includes(x)) ?? list[0]; } });
+    return picks;
+  };
+  // Сначала дни, которые ни от чего не зависят, потом остальные: так блюда повторяются реже
+  const saved = new Map(days.map(([day]) => [day, (kept[day] ?? []).filter(fits)])), put = (day, picks) => { ready.set(day, picks); picks.forEach(id => busy.add(id)); };
+  saved.forEach(list => list.forEach(id => busy.add(id)));
+  for (const [day, count] of days) if (!saved.get(day).length) put(day, fresh(day, slotsOf(count)));
+  for (const [day, count] of days) if (saved.get(day).length) put(day, mended(day, slotsOf(count), kept[day]));
+  return days.map(([day]) => ready.get(day));
+}
+export const pickDay = (count, taste, day) => pickDays([[day, count]], taste)[0];
+
+const ENOUGH = 5; // столько свободных блюд хватает, чтобы не предлагать то, что уже есть на неделе
+/** Следующее блюдо для замены: то, чего нет в этом дне, а если есть из чего выбрать, то и на всей неделе (busy). */
+export function another(picks, i, taste, busy = []) {
+  const list = options(DISHES[picks[i]].slot, taste).map(x => x.id), at = list.indexOf(picks[i]), next = list.map((_, n) => list[(at + 1 + n) % list.length]).filter(id => !picks.includes(id)), free = next.filter(id => !busy.includes(id));
+  return (free.length >= ENOUGH ? free : next)[0] ?? picks[i];
 }
 
 // ---------- Разные дни ----------

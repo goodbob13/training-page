@@ -5,7 +5,7 @@ import { LIMITS, isTimed, repRange, usesMax, workingWeight } from '../domain.js'
 import { when } from './calendar.js';
 import { outcome } from './past.js';
 import { EASY, HARD, MISSED, SKIPPED } from '../coach.js';
-import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, more, num, picture, plural, read } from '../ui.js';
+import { LIFT, button, dayName, esc, face, header, isReps, kg, lower, maxText, num, picture, plural, read } from '../ui.js';
 
 const EFFORT = [[EASY, 'Легко'], ['', 'Нормально'], [HARD, 'На пределе']];
 
@@ -111,7 +111,7 @@ const LABEL = { weight: ['Вес, кг', 'decimal'], reps: ['Повторы', 'n
 
 function fields(values, index, names, hints = {}) {
   return `<div class="fields">${names.map(name => `<label>${LABEL[name][0]}<input data-item="${index}" data-name="${name}" inputmode="${LABEL[name][1]}" autocomplete="off" maxlength="40"
-    value="${esc(values[index]?.[name] === undefined ? '' : name === 'score' ? values[index].score : num(values[index][name]))}" placeholder="${esc(hints[name] ?? '')}"></label>`).join('')}</div>`;
+    value="${esc((values[index]?.[name] ?? '') === '' ? '' : name === 'score' ? values[index].score : num(values[index][name]))}" placeholder="${esc(hints[name] ?? '')}"></label>`).join('')}</div>`;
 }
 
 /** Переносит поле в ответ. Пустое или неверное значение ничего не меняет в плане. */
@@ -137,41 +137,54 @@ export const summary = {
   tab: 'today',
   sports: ({ app, params }) => [sportOf(params.summary.program), app.coach.pastSport].filter(Boolean),
 
-  render({ app, params }) {
-    const { coach } = app, s = params.summary, program = coach.catalog.get(s.program), next = coach.current, done = s.sets || s.rounds;
+  render(context) {
+    const { app, params } = context, { coach } = app, s = params.summary, program = coach.catalog.get(s.program), next = coach.current, done = s.sets || s.rounds;
     const title = params.edited ? 'Отчёт исправлен' : s.cycleFinished ? 'Программа пройдена!' : done ? s.missed.length ? 'Записано' : 'Отлично, план выполнен!' : s.weekClosed === null ? 'День пропущен' : `Неделя ${s.weekClosed + 1} пройдена`;
     const guest = params.edited ? '' : s.cycleFinished ? 'bogatyr' : s.weekClosed === null ? '' : 'yoga'; // кто поздравляет
     const where = program.sport === 'hm' ? 'поднято' : 'на штанге', tonnes = Number((s.tonnage / 1000).toFixed(1));
     const tiles = [[s.sets, word(s.sets, 'подход', 'подхода', 'подходов')], [s.rounds, word(s.rounds, 'комплекс', 'комплекса', 'комплексов')],
       [tonnes && num(tonnes), Number.isInteger(tonnes) ? `${word(tonnes, 'тонна', 'тонны', 'тонн')} ${where}` : `тонны ${where}`]].filter(([value]) => value);
     const planned = next?.day.items.length && coach.schedule.next, date = planned ? `, ${when(planned.date, coach.schedule.today)}` : '';
-    const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' });
+    const redo = button('fix', '', 'Исправить ответ', { cls: 'plain' }), ready = (next || params.edited) && button('done', '', 'Готово', { cls: 'go' });
+    const rows = params.answer && done ? figures(context) : '';
+    const effort = `<div class="facet"><h3>Как шло?</h3><div class="row">${EFFORT.map(([key, name]) => button('effort', key, name, { pressed: (params.answer?.effort ?? '') === key })).join('')}</div></div>`;
     return `${header(`<div class="hero">${guest ? picture(guest, 'guest') : face(app.festive)}<h1 tabindex="-1">${title}</h1></div>
         ${tiles.length ? `<div class="tiles">${tiles.map(([value, name]) => `<div><span class="big">${value}</span>${name}</div>`).join('')}</div>` : ''}
-        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b>${date}</p>${button('go', 'today', 'Готово', { cls: 'go' })}` : params.edited ? button('go', 'today', 'Готово', { cls: 'go' }) : ''}`)}<main>
+        ${next ? `<p>Дальше: неделя ${next.cycle.week + 1}, день ${next.cycle.day + 1}. <b>${esc(next.day.title)}</b>${date}</p>` : ''}${ready && !rows ? ready : ''}`)}<main>
+      ${rows && `<section class="band"><div class="in">${rows}${effort}${ready || button('save', '', 'Сохранить', { cls: 'main wide' })}<div>${redo}</div></div></section>`}
       ${params.edited ? block(s.shifts.length ? 'Максимумы пересчитаны' : 'Максимумы не изменились', s.shifts.length ? `<ul class="list">${s.shifts.map(x => changeLine({ ...x, reason: 'с учётом правки' })).join('')}</ul>` : '<p>Веса следующих тренировок остаются прежними.</p>') : ''}
       ${s.cycleFinished && !params.edited ? block('Что дальше', `<p>${esc(program.after)}</p>${button('go', 'today', 'Подобрать следующую', { cls: 'go' })}<div class="row">${button('go', 'maxes', 'Обновить максимумы')}${button('again', program.key, 'Пройти ещё раз')}</div>`) : ''}
       ${s.missed.length ? block('Не по плану', `<ul>${[...new Set(s.missed)].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) : ''}
       ${s.tested.length ? block('Новые максимумы', `<ul class="list">${s.tested.map(changeLine).join('')}</ul>`) : ''}
       ${s.changes.length && !params.edited ? block(`Неделя ${s.weekClosed + 1} пройдена, максимумы пересчитаны`, `<ul class="list">${s.changes.map(changeLine).join('')}</ul>`) : ''}
       ${s.easy.length ? block('Похоже, ты можешь больше', `<p>${s.easy.map(x => LIFT[x]).join(', ')}: тяжёлые подходы дались легко. Введи максимум побольше, и я прибавлю веса.</p><div>${button('go', 'maxes', 'Открыть максимумы')}</div>`) : ''}
-      ${params.answer && done ? block('Расскажи подробнее, если хочешь', `<div class="facet"><h3>Как шло?</h3><div class="row">${EFFORT.map(([key, name]) => button('effort', key, name, { pressed: (params.answer.effort ?? '') === key })).join('')}</div></div>
-        <div>${extras(params.coach ?? coach, params)}</div><div>${redo}</div>`) : params.answer ? `<section class="band"><div class="in"><div>${redo}</div></div></section>` : ''}</main>`;
+      ${rows || !params.answer ? '' : done ? block('Расскажи подробнее, если хочешь', `${effort}<div>${redo}</div>`) : `<section class="band"><div class="in"><div>${redo}</div></div></section>`}</main>`;
   },
 
   actions: {
     again: ({ app }, key) => app.push('setup', { key }),
-    effort: (context, effort) => { context.params.answer.effort = effort || null; amend(context); context.app.render(); },
-    save: context => { amend(context); context.app.render(); context.app.toast('Записано'); },
+    effort: (context, effort) => { if (wrong()) return sayWrong(context); context.params.answer.effort = effort || null; amend(context); context.app.render(); },
+    save: context => { if (wrong()) return sayWrong(context); amend(context); context.app.render(); context.app.toast('Записано'); },
+    done: context => { // набранное записывает leave
+      if (wrong()) return sayWrong(context);
+      const { app, params } = context, { dirty } = params;
+      app.open('today');
+      if (dirty) app.toast('Записано');
+    },
     fix: ({ app, params }) => app.push('report', { edit: params.answer.id }),
   },
 
-  leave: context => { if (context.params.dirty) amend(context); }, // вписал веса и ушёл без «Сохранить»
+  leave: context => { if (context.params.dirty) amend(context); }, // вписал веса и ушёл без «Готово»
 
   on: {
     input({ params }, field) {
       if (!params.answer) return;
-      readValue(params.answer.values, field);
+      const { item, name } = field.dataset, text = field.value.trim(), { values } = params.answer;
+      readValue(values, field);
+      const empty = !text || (name === 'weight' && read(text) === 0); // стёр или «без веса»: подставленную цифру не возвращаем
+      if (empty) values[item][name] = null;
+      field.classList?.remove('kept');
+      field.setAttribute?.('aria-invalid', !empty && values[item][name] === undefined);
       params.dirty = true;
     },
   },
@@ -192,14 +205,38 @@ function joined(first = [], second) {
   return [...all.values()].filter(x => Math.abs(x.after - x.before) > 0.01);
 }
 
-/** Веса подсобки и результаты комплексов: по ним подсказываем вес в следующий раз. */
-function extras(coach, { items, answer: { marks, values } }) {
+/** Поле, в котором набрано не число. Уйти с экрана оно не мешает, а перед записью о нём говорим. */
+const wrong = () => globalThis.document?.querySelector('#view input[aria-invalid=true]');
+function sayWrong({ app }) {
+  const field = wrong();
+  app.toast(field.dataset.name === 'weight' ? `Вес: число до ${LIMITS.max[1]}` : 'Повторы: целое число до 200');
+  field.focus();
+}
+
+/** Веса подсобки и результаты комплексов. В полях то, что уже записано: прошлые цифры, пока человек не впишет новые. */
+function figures({ app, params: { items, edited, coach = app.coach, answer: { id, marks, values } } }) {
   const wanted = items.map((item, i) => ({ item, i })).filter(({ item, i }) => !marks[i] && (item.metcon || item.reps.includes('+') || (!usesMax(item) && !item.kind && !isTimed(item))));
   if (!wanted.length) return '';
+  const written = app.coach.written(id, items), sets = wanted.filter(x => !x.item.metcon), loaded = sets.filter(({ item }) => item.loaded && !usesMax(item));
+  const kept = loaded.filter(({ i }) => values[i]?.weight === undefined && written[i]?.weight), same = kept.some(({ i }) => written[i].weight === written[i].before);
+  const input = (i, name, label, value, hint, own) => `<input data-item="${i}" data-name="${name}" inputmode="${LABEL[name][1]}" autocomplete="off" maxlength="${name === 'score' ? 40 : 6}" enterkeyhint="done"
+      aria-label="${esc(label)}" value="${esc(value ?? '')}" placeholder="${esc(hint)}"${value && !own ? ' class="kept"' : ''}>`;
   const line = ({ item, i }) => {
-    if (item.metcon) return `<div class="lift"><h3>${esc(item.metcon.label || 'Комплекс')}</h3>${fields(values, i, ['score'], { score: coach.lastScore(item.metcon) ? `прошлый раз ${coach.lastScore(item.metcon)}` : { rounds: '5+12', time: '8:34' }[item.metcon.score] ?? '' })}</div>`;
-    const usual = coach.accessoryWeight(item);
-    return `<div class="lift"><h3>${esc(item.name)}</h3>${fields(values, i, usesMax(item) || !item.loaded ? ['reps'] : ['weight', 'reps'], { weight: usual ? num(usual) : '', reps: item.reps })}</div>`;
+    const own = values[i] ?? {};
+    if (item.metcon) {
+      const name = item.metcon.label || 'Комплекс', last = coach.lastScore(item.metcon);
+      return `<div class="did whole"><h3>${esc(name)}</h3>${input(i, 'score', `${name}, результат`, own.score, last ? `прошлый раз ${last}` : { rounds: '5+12', time: '8:34' }[item.metcon.score] ?? '', true)}</div>`;
+    }
+    const { weight, reps, before } = written[i] ?? {}, moved = own.weight === undefined && weight && before && weight !== before;
+    const [low, high] = repRange(item), open = item.reps.includes('+'), plan = open ? item.reps : low === high ? low : `${low}–${high}`;
+    return `<div class="did"><div><h3>${esc(item.name)}</h3><small>${item.sets} × ${esc(item.reps)}${moved ? `<br>Было ${kg(before)}, план ${kg(weight)}` : ''}</small></div>
+      ${item.loaded && !usesMax(item) ? input(i, 'weight', `${item.name}, вес в килограммах`, weight && num(weight), '–', own.weight) : '<span></span>'}
+      ${input(i, 'reps', `${item.name}, повторы`, own.reps ?? (open ? null : reps), plan, own.reps)}</div>`;
   };
-  return more('Записать веса и результаты', `<p>Запомню их и в следующий раз подскажу вес.${wanted.some(({ item }) => item.metcon?.score === 'rounds') ? ' Результат 5+12 это 5 полных кругов и ещё 12 повторов.' : ''}</p><div class="lifts">${wanted.map(line).join('')}</div>${button('save', '', 'Сохранить', { cls: 'main wide' })}`);
+  const note = !loaded.length ? '' : edited ? 'Так записано сейчас. Если были другие веса, впиши их.'
+    : kept.length ? `Веса ${same ? 'взяты из прошлой тренировки' : 'посчитаны от прошлой тренировки'}. Если сегодня были другие, впиши новые.`
+      : 'Впиши, какие веса были: в следующий раз я их подскажу.';
+  return `<h2>${loaded.length ? 'Какие были веса?' : sets.length ? 'Сколько повторов вышло?' : 'Какой результат?'}</h2>${note && `<p class="${kept.length || edited ? 'heed' : ''}">${note}</p>`}
+    ${wanted.some(({ item }) => item.metcon?.score === 'rounds') ? '<p>Результат 5+12 это 5 полных кругов и ещё 12 повторов.</p>' : ''}
+    <div class="dids">${sets.length ? `<div class="did heads" aria-hidden="true"><span></span><small>${loaded.length ? 'Вес, кг' : ''}</small><small>Повторы</small></div>` : ''}${[...sets, ...wanted.filter(x => x.item.metcon)].map(line).join('')}</div>`;
 }

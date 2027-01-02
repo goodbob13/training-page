@@ -292,7 +292,7 @@ export class Coach {
 
   /** Меняет отчёт о прошедшем дне и пересчитывает всё, что было после. shifts: какие максимумы теперь другие. */
   amend(id, { marks = {}, values = {}, effort = null }) {
-    const { coach, results } = this.#rerun(this.#book().events.map(x => x.id === id ? { ...x, type: 'report', ...structuredClone({ marks, values, effort }) } : x));
+    const { coach, results } = this.#rerun(this.#book().events.map(x => x.id === id ? { ...x, type: 'report', keep: x.keep ?? x.type === 'skip', ...structuredClone({ marks, values, effort }) } : x));
     return { id, ...results.get(id), shifts: this.#adopt(coach) };
   }
 
@@ -328,10 +328,33 @@ export class Coach {
   }
 
   /** Подходы упражнения с прошлой тренировки: [[вес, повторы], …]. working пропускает лёгкие недели. */
-  lastPerformance(name, working = false) {
+  lastPerformance(name, working = false, log = this.state.log) {
     const suits = x => x[0] === name && x[3].some(([w, r]) => r !== null && (!working || w !== null)) && (!working || x[2] < 4);
-    const entry = this.state.log.findLast(w => w.work.some(suits));
+    const entry = log.findLast(w => w.work.some(suits));
     return entry ? entry.work.filter(x => x[0] === name).flatMap(x => x[3]).filter(([, r]) => r !== null) : [];
+  }
+
+  /** Повторы подсобки с прошлой тренировки, если вес тот же и они подходят к сегодняшнему плану. Иначе null: тогда считаем по плану. */
+  #keptReps(item) {
+    const [low, high] = d.repRange(item), light = x => (x ?? 0) >= 4;
+    if (d.usesMax(item) || item.kind || item.harder || d.isTimed(item) || light(item.rir) || low === high || item.reps.includes('+')) return null;
+    const weight = this.accessoryWeight(item), own = x => x[0] === item.name && x[4] !== SKIPPED && !light(x[2]);
+    const kept = this.state.log.findLast(w => w.work.some(own))?.work.findLast(x => own(x) && !x[4] && !x[5] && x[3].every(([w, r]) => w === weight && r >= low && r <= high));
+    return kept?.[3][0]?.[1] ?? null;
+  }
+
+  /**
+   * Что записано за день, по номерам упражнений плана: {weight, reps, before}. reps: null, если повторы не называли, их посчитали по плану.
+   * before: вес того же упражнения в прошлый раз. Комплексов здесь нет.
+   */
+  written(id, items) {
+    const { log } = this.state, at = log.findIndex(w => w.id === id), work = [...log[at]?.work ?? []];
+    return items.map(item => {
+      const [name, , , sets, , planned] = (!item.metcon && work.shift()) || [];
+      if (!sets) return null;
+      const past = this.lastPerformance(name, true, log.slice(0, at)).map(([w]) => w).filter(w => w !== null);
+      return { weight: sets.at(-1)?.[0] ?? null, reps: planned ? null : sets.at(-1)?.[1] ?? null, before: past.length ? Math.max(...past) : null };
+    });
   }
 
   /**
@@ -376,15 +399,16 @@ export class Coach {
   /**
    * Записывает тренировку по отчёту, пересчитывает максимумы и двигает план.
    * marks: {номер упражнения: MISSED или SKIPPED}, остальное сделано по плану.
-   * values: {номер упражнения: {weight, reps, score}}, если человек назвал точные цифры.
+   * values: {номер упражнения: {weight, reps, score}}, если человек назвал точные цифры. null: стёр подставленную цифру.
+   * keep в записи: не названные повторы подсобки берём с прошлой тренировки. В записях прежних версий его нет, их дневник не меняется.
    * effort: EASY, HARD или null, если всё как обычно.
    */
   report({ marks = {}, values = {}, effort = null, id = this.now() } = {}) {
     const place = this.#place(id);
-    return { id: place.id, ...this.#perform('report', { ...place, marks: { ...marks }, values: structuredClone(values), effort }) };
+    return { id: place.id, ...this.#perform('report', { ...place, marks: { ...marks }, values: structuredClone(values), effort, keep: true }) };
   }
 
-  #report({ id, marks, values, effort }) {
+  #report({ id, marks, values, effort, keep }) {
     const { cycle, program, day } = this.current;
     const summary = {
       program: program.key, title: day.title, sets: 0, rounds: 0, tonnage: 0, missed: [],
@@ -399,7 +423,7 @@ export class Coach {
         return;
       }
       const lift = d.usesMax(item) || ['test', 'max_reps', home && 'reps_pct'].includes(item.kind) ? item.base || null : null;
-      const entry = this.#record(item, lift, mark, value, effort);
+      const entry = this.#record(item, lift, mark, value, effort, keep);
       work.push(entry);
       if (mark !== SKIPPED) done.push({ item, lift, mark, value, sets: entry[3] });
     });
@@ -416,9 +440,9 @@ export class Coach {
   }
 
   /** Запись упражнения для дневника: [название, движение, запас по плану, [[вес, повторы], …], отметка, повторы по плану]. */
-  #record(item, lift, mark, value, effort) {
+  #record(item, lift, mark, value, effort, keep) {
     const [low, high] = d.repRange(item), entry = [item.name, lift, item.rir, []];
-    const exact = value.reps ?? null, named = value.weight ?? null;
+    const exact = value.reps ?? (keep && !mark && effort !== EASY && value.reps !== null ? this.#keptReps(item) : null), named = value.weight ?? null;
     if (mark) {
       if (mark === MISSED && (named || exact)) entry[3].push([named, exact]);
       return [...entry, mark];
@@ -426,7 +450,7 @@ export class Coach {
     const aim = this.aim(item)?.reps, timed = d.isTimed(item);
     const assumed = this.targetReps(item) ?? (aim ? Math.min(aim + (effort === EASY ? Math.ceil((high - low) / 2) : 0), high) : effort === EASY ? high : low);
     for (let set = 1; set <= item.sets; set++) {
-      const weight = named ?? d.workingWeight(item, set, this.maxes, this.step) ?? this.accessoryWeight(item);
+      const weight = value.weight === null ? null : named ?? d.workingWeight(item, set, this.maxes, this.step) ?? this.accessoryWeight(item);
       entry[3].push([weight, timed ? null : exact ?? (assumed || null)]);
     }
     return exact === null && !aim && low !== high ? [...entry, 0, item.reps] : entry;

@@ -1,14 +1,16 @@
 // Питание человека: соединяет норму, вес и меню с дневником. Об экране ничего не знает.
 import { ADULT, emptyFood, foodNorm, isTeen, suited, tooYoung } from './food.js';
 import { DIETS, dietOf } from './diets.js';
-import { AVOID, another, buildDay, choices, fits, mealChoices, mealCount, pickDay, possible, splitNorm } from './menu.js';
+import { AVOID, another, buildDay, choices, mealChoices, mealCount, outline, pickDays, possible, splitNorm } from './menu.js';
 import { DISHES } from './dishes.js';
 import { ALLERGENS, PRODUCTS } from './products.js';
-import { byWeeks, check, dayOf, forecast, reached, record, smooth, targetFault, together, trendWeight } from './weight.js';
+import { byWeeks, check, dayOf, forecast, reached, record, smooth, targetFault, timeOf, together, trendWeight } from './weight.js';
 import { STRENGTH } from './domain.js';
 
-const LOG_LIMIT = 40, REMIND = 7, NOTICED = 50, SETTLED = 14;
+const LOG_LIMIT = 40, WEEK = 7, REMIND = 7, NOTICED = 50, SETTLED = 14;
 const USUAL_TRAININGS = { low: 1, mid: 3, high: 5, top: 5 }; // если программа не выбрана
+// По каким дням недели обычно тренируются, если тренировок столько: 1 это понедельник
+const GYM_DAYS = { 1: [3], 2: [2, 5], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6] };
 
 export class Diet {
   constructor(coach) { this.coach = coach; }
@@ -31,7 +33,9 @@ export class Diet {
   /** Следить за весом предлагаем взрослым, а с 13 лет только тем, кто сам включил норму. В особом случае никому. */
   get watches() { return !!this.person && (this.person.age >= ADULT || (this.teen && !!this.food)) && !this.#state.food?.careful; }
 
-  get norm() { return this.food && this.person && foodNorm(this.person, this.food, this.today); }
+  get norm() { return this.#normOn(this.today); }
+  /** Норма на один из ближайших дней. Вес на тот день неизвестен, поэтому срок цели сдвигаем вместе с днём: иначе норма росла бы сама собой. */
+  #normOn(day) { const { food, person, today } = this; return food && person && foodNorm(person, food.by ? { ...food, by: food.by + day - today } : food, day); }
   get on() { return this.norm?.kind === 'norm'; }
 
   // ---------- Настройки ----------
@@ -40,7 +44,7 @@ export class Diet {
   set(fields) {
     const food = this.food, changed = key => key in fields && fields[key] !== food[key];
     const next = { ...food, ...fields };
-    if (changed('goal')) Object.assign(next, { since: this.today, fresh: true, target: null, by: null }, DIETS[food.diet]?.goal && { diet: null, menu: null });
+    if (changed('goal')) Object.assign(next, { since: this.today, fresh: true, target: null, by: null }, DIETS[food.diet]?.goal && { diet: null, week: null });
     if (changed('activity') || changed('height')) Object.assign(next, { since: this.today, adjust: 0 }); // формула другая, прежняя поправка к ней не подходит
     const before = this.norm?.kcal;
     this.#save(next);
@@ -59,7 +63,7 @@ export class Diet {
   /** Меняет диету. Кето в начале и в конце двигает вес водой, поэтому после него наблюдаем заново. */
   follow(key) {
     const { food, today } = this, water = [key, food.diet].includes('keto');
-    this.#save({ ...food, diet: key, dietSince: today, menu: null, ...water && { since: today, fresh: true } });
+    this.#save({ ...food, diet: key, dietSince: today, week: null, ...water && { since: today, fresh: true } });
   }
   get diet() { return dietOf(this.food); }
 
@@ -110,42 +114,74 @@ export class Diet {
   // ---------- День ----------
   get trainings() { const { current, schedule } = this.coach; return (schedule.on ? schedule.days.length : current?.program.dpw) ?? USUAL_TRAININGS[this.food.activity]; }
   /** Нормы тренировочного дня и дня отдыха или null, если дни одинаковые. */
-  get split() {
-    if (!this.on || !this.divides || this.diet?.carbs) return null;
-    return splitNorm(this.norm, this.trainings, this.diet?.swing, !!this.diet?.swing);
-  }
+  get split() { return this.on ? this.#splitOf(this.norm) : null; }
+  #splitOf(norm) { return !this.divides || this.diet?.carbs ? null : splitNorm(norm, this.trainings, this.diet?.swing, !!this.diet?.swing); }
   /** Делит ли человек дни сам или за него это делает диета. */
   get divides() { return this.food.split || !!this.diet?.swing; }
 
-  /** Сегодня тренировка? Как человек отметил, иначе по календарю, а без него по дневнику и плану. */
-  get training() {
-    const { today: chosen } = this.food;
-    if (chosen?.[0] === this.today) return chosen[1];
-    const { current, schedule } = this.coach;
-    return schedule.training ?? (this.#state.log.some(w => dayOf(w.finished) === this.today) || !!current?.day.items.length);
+  /** Тренировка ли в этот день? Как человек отметил, иначе по календарю, а без него: сегодня по дневнику и плану, дальше по обычным дням недели. */
+  trains(day = this.today) {
+    const chosen = this.food.gym[day];
+    if (chosen !== undefined) return chosen;
+    const planned = this.coach.schedule.trains(day);
+    if (planned !== null) return planned;
+    if (day !== this.today) return !!GYM_DAYS[this.trainings]?.includes(new Date(timeOf(day)).getDay() || WEEK);
+    const { current } = this.coach;
+    return this.#state.log.some(w => dayOf(w.finished) === day) || !!current?.day.items.length;
   }
-  choose(training) { this.#save({ ...this.food, today: [this.today, training] }); }
+  choose(training, day = this.today) { this.#save({ ...this.food, gym: this.#ahead({ ...this.food.gym, [day]: training }) }); }
 
-  /** Цель на сегодня. */
-  get goal() { const { split } = this; return split ? split[this.training ? 'train' : 'rest'] : this.norm; }
-
-  get #count() { return mealCount(this.norm.kcal, this.food.meals, this.food.diet); }
+  /** Цель на день. Норма бывает разной и без деления: в диете с перерывами неделя поддержания начинается сама. */
+  goalOn(day) { const norm = this.#normOn(day), split = this.#splitOf(norm); return split ? split[this.trains(day) ? 'train' : 'rest'] : norm; }
+  get goal() { return this.goalOn(this.today); }
   get mealChoices() { return mealChoices(this.food.diet); }
 
-  get picks() {
-    const { menu } = this.food, count = this.#count;
-    return menu?.day === this.today && menu.picks.length === count && fits(menu.picks, this.taste) ? menu.picks : pickDay(count, this.taste, this.today);
-  }
+  // ---------- Меню: сегодня и ещё шесть дней ----------
+  get days() { return Array.from({ length: WEEK }, (_, i) => this.today + i); }
+  /** Прошедшие дни хранить незачем. */
+  #ahead(byDay) { return Object.fromEntries(Object.entries(byDay).filter(([day]) => day >= this.today)); }
 
-  /** Меню на сегодня или null, если с этой диетой и списком «нельзя» собрать не из чего. */
-  get meals() { return possible(this.taste) ? { ...buildDay(this.goal, this.picks, this.taste), goal: this.goal } : null; }
-
-  swap(i) { this.#menu(this.picks.map((id, n) => n === i ? another(this.picks, i, this.taste) : id)); }
-  shuffle() {
-    const turn = (this.food.menu?.day === this.today ? this.food.menu.turn ?? 0 : 0) + 1;
-    this.#menu(pickDay(this.#count, this.taste, this.today + turn), turn);
+  /** Блюда на каждый день недели: {день: [блюда]}. Храним только то, что человек поменял, остальное считаем заново. */
+  #menus(kept = this.food.week?.days) {
+    const { days, food, taste } = this, list = pickDays(days.map(day => [day, mealCount(this.#normOn(day).kcal, food.meals, food.diet)]), taste, kept, food.week?.turn);
+    return Object.fromEntries(days.map((day, i) => [day, list[i]]));
   }
-  #menu(picks, turn = this.food.menu?.turn) { this.#save({ ...this.food, menu: { day: this.today, picks, turn } }); }
+  #keep(menus, turn = this.food.week?.turn ?? 0) { this.#save({ ...this.food, week: { turn, days: this.#ahead(menus) } }); }
+
+  get picks() { return this.#menus()[this.today]; }
+  /** Неделя с сегодняшнего дня: [{day, goal, training, picks}] или null, если с этой диетой и списком «нельзя» собрать не из чего. */
+  get week() {
+    if (!possible(this.taste)) return null;
+    const menus = this.#menus();
+    return this.days.map(day => ({ day, goal: this.goalOn(day), training: this.trains(day), picks: menus[day] }));
+  }
+  /** Меню на день с граммами или null, если собрать не из чего. */
+  mealsOn(day) {
+    const x = this.week?.find(x => x.day === day);
+    return x ? { ...buildDay(x.goal, x.picks, this.taste), goal: x.goal } : null;
+  }
+  get meals() { return this.mealsOn(this.today); }
+  /** Названия и рисунки блюд: граммы для недели считать долго и незачем. */
+  dishesOf(picks) { return outline(picks, this.taste); }
+
+  /** Меняет в этом дне блюда с номерами places. */
+  #change(day, places) {
+    const menus = this.#menus(), busy = Object.values(menus).flat(), picks = [...menus[day]];
+    for (const i of places) picks[i] = another(picks, i, this.taste, busy);
+    this.#keep({ ...this.food.week?.days, [day]: picks });
+  }
+  swap(i, day = this.today) { this.#change(day, [i]); }
+  shuffle(day = this.today) { this.#change(day, this.#menus()[day].keys()); }
+  /** Менял ли человек что-нибудь в этой неделе: новая неделя это сотрёт. */
+  get touched() { return Object.keys(this.#ahead(this.food.week?.days ?? {})).length > 0; }
+  shuffleWeek() { this.#keep({}, (this.food.week?.turn ?? 0) + 1); }
+
+  /** Меняет вкусы так, чтобы неделя осталась на месте: другими станут только блюда, которые больше не подходят. */
+  #settle(change) {
+    const before = this.on && possible(this.taste) ? this.#menus() : null;
+    change();
+    if (before && possible(this.taste)) this.#keep(this.#menus(before));
+  }
 
   // ---------- Что нельзя и что не нравится ----------
   get #eats() { return this.#state.eats; }
@@ -157,22 +193,20 @@ export class Diet {
   #saveEats(fields) { this.#state.eats = { ...this.#eats, ...fields }; this.coach.store.save(); }
 
   /** Отмечает или снимает аллерген. Запрет действует всегда, даже если меню после него не собрать: безопасность важнее. */
-  toggleAllergy(key) { this.#saveEats({ allergy: flip(this.#eats.allergy, key) }); }
+  toggleAllergy(key) { this.#settle(() => this.#saveEats({ allergy: flip(this.#eats.allergy, key) })); }
   /** Убирает продукт отовсюду или возвращает. */
-  toggleFood(id) { this.#saveEats({ off: flip(this.#eats.off, id) }); }
+  toggleFood(id) { this.#settle(() => this.#saveEats({ off: flip(this.#eats.off, id) })); }
 
   choices(dish, food) { return choices(DISHES[dish], food, this.taste); }
   /** Меняет продукт в блюде насовсем. to: чем, '' убрать, null вернуть как было. false, если в блюде ничего не останется. */
   change(dish, food, to) {
     const { [dish]: now = {}, ...others } = this.#eats.mine, { [food]: _, ...rest } = now, next = to === null ? rest : { ...rest, [food]: to };
     if (DISHES[dish].items.filter(x => x.base && next[x.food] !== '').length < 1) return false;
-    const picks = this.on && possible(this.taste) ? this.picks : null;
-    this.#saveEats({ mine: Object.keys(next).length ? { ...others, [dish]: next } : others });
-    if (picks) this.#menu(picks); // остальные блюда дня остаются на месте
+    this.#settle(() => this.#saveEats({ mine: Object.keys(next).length ? { ...others, [dish]: next } : others }));
     return true;
   }
   /** Возвращает блюду обычный состав. */
-  restore(dish) { const { [dish]: _, ...mine } = this.#eats.mine; this.#saveEats({ mine }); }
+  restore(dish) { const { [dish]: _, ...mine } = this.#eats.mine; this.#settle(() => this.#saveEats({ mine })); }
   /** Менял ли человек это блюдо или один продукт в нём. */
   isMine(dish, food) { const mine = this.#eats.mine[dish]; return food ? mine?.[food] !== undefined : !!mine; }
 
@@ -180,7 +214,7 @@ export class Diet {
   toggle(key) {
     const next = flip(this.food.avoid, key).filter(x => AVOID[x]);
     if (!this.food.avoid.includes(key) && !possible({ ...this.taste, avoid: next })) return false;
-    this.#save({ ...this.food, avoid: next });
+    this.#settle(() => this.#save({ ...this.food, avoid: next }));
     return true;
   }
 }

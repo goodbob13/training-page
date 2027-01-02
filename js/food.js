@@ -30,7 +30,7 @@ export const isTeen = age => age >= CHILD && age < ADULT;
 export const tooYoung = (key, age) => age < ADULT ? DIETS[key]?.adult ?? '' : '';
 /** Настройки без того, что возрасту вредно: сушку или строгую диету могли выбрать до того, как поправили возраст. */
 export const suited = (food, age) => age >= ADULT ? food
-  : { ...food, ...food.goal === 'cut' && { goal: 'keep', target: null, by: null }, ...tooYoung(food.diet, age) && { diet: null, menu: null } };
+  : { ...food, ...food.goal === 'cut' && { goal: 'keep', target: null, by: null }, ...tooYoung(food.diet, age) && { diet: null, week: null } };
 
 /** Активность: [множитель к обмену покоя, название, пояснение]. Значения взяты внутри диапазонов ФАО и ВОЗ. */
 export const ACTIVITY = {
@@ -42,10 +42,11 @@ export const GOAL_NOTES = { gain: 'больше мышц', keep: 'вес на м
 /**
  * target и by: желаемый вес и день, к которому он нужен. adjust: поправка по весам, ккал. since: с какого дня действует нынешняя цифра,
  * fresh: это новая цель, а не поправка. log: как менялась норма [[день, было, стало, почему], …].
- * diet, dietSince: выбранная диета из js/diets.js и с какого дня. split: разные дни. meals, avoid, menu, today: еда на день, см. js/menu.js.
+ * diet, dietSince: выбранная диета из js/diets.js и с какого дня. split: разные дни, gym: {день: тренировка ли}, если человек отметил сам.
+ * meals, avoid: сколько раз ест и чего не ест. week: {turn: какой вариант недели, days: {день: [блюда]}}, что человек поменял в меню, см. js/menu.js.
  */
 export const emptyFood = () => ({ height: null, activity: 'mid', goal: 'keep', careful: false,
-  diet: null, dietSince: null, target: null, by: null, adjust: 0, since: null, fresh: true, log: [], split: false, meals: null, avoid: [], menu: null, today: null });
+  diet: null, dietSince: null, target: null, by: null, adjust: 0, since: null, fresh: true, log: [], split: false, meals: null, avoid: [], week: null, gym: {} });
 export const KCAL_PER_KG = 7700; // запас энергии в килограмме жира; прогноз с ним примерный
 
 const SURPLUS = { beginner: 0.15, intermediate: 0.1, advanced: 0.05 };

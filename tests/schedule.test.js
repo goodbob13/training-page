@@ -58,6 +58,20 @@ test('какие бы дни ни отметили, тренировок не ч
   assert.equal(arrange([0, 1, 2, 3], four).length, 3);
 });
 
+test('отдых стоит между теми же тренировками, что и в программе', () => {
+  const kinds = new Map([...programs, ...homePrograms].map(p => [String([p.dpw, suggested(p), p.weeks.map(w => w.days.length)]), p]));
+  for (const p of kinds.values()) for (const free of [suggested(p), [0, 1, 2, 3, 4, 5, 6], [0, 2, 3, 5, 6], [1, 2, 4, 5], [0, 1, 2, 3, 4]]) for (let shift = 0; shift < 7; shift++) {
+    const { coach } = begin(p, free, on(2027, 0, 4 + shift)), plan = coach.schedule.plan(), advice = suggested(p);
+    const weeks = (plan.at(-1).date - plan[0].date) / 7, need = plan.length / coach.schedule.days.length;
+    assert.ok(weeks <= need * 1.4 + 2, `${p.key}: ${free} растянулось до ${weeks} недель вместо ${need}`);
+    plan.slice(1).forEach((x, i) => {
+      const before = plan[i], full = p.weeks[before.week].days.length === p.dpw, last = x.week !== before.week;
+      const gap = (advice[last ? 0 : (before.day + 1) % p.dpw] - advice[last ? p.dpw - 1 : before.day] + 7) % 7 || 7;
+      if (full && gap > 1) assert.ok(x.date - before.date > 1, `${p.key}: ${free}, неделя ${before.week + 1}, день ${before.day + 1}`);
+    });
+  }
+});
+
 test('тренировался вне плана: следующая сдвигается, чтобы остался отдых', () => {
   const { coach, clock, dates } = begin(byDpw(3), [0, 2, 4]), done = () => coach.report({ marks: {}, values: {}, effort: null });
   done(); // понедельник
@@ -135,15 +149,15 @@ test('норма питания берёт дни тренировок из ка
   const { coach, clock } = begin(byDpw(4), [0, 2, 4]);
   coach.state.food = { ...emptyFood(), height: 180, split: true };
   assert.equal(coach.diet.trainings, 3);
-  assert.equal(coach.diet.training, true);
+  assert.equal(coach.diet.trains(), true);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(x => coach.schedule.trains(coach.schedule.today + x)), [true, false, true, false, true, false, false]);
   coach.schedule.drop();
   assert.equal(coach.schedule.trains(coach.schedule.today), null);
   coach.schedule.choose([0, 2, 4]);
   clock.now += DAY;
-  assert.equal(coach.diet.training, false);
+  assert.equal(coach.diet.trains(), false);
   coach.diet.choose(true);
-  assert.equal(coach.diet.training, true, 'ответ человека главнее');
+  assert.equal(coach.diet.trains(), true, 'ответ человека главнее');
 });
 
 test('календарь открывается в любом состоянии', () => {

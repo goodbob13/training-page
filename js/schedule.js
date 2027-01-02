@@ -1,6 +1,6 @@
 // Календарь: в какие дни недели человек тренируется и на какие даты приходятся тренировки. Чистый расчёт, без экрана.
 // Человек отмечает дни, когда может прийти, а тренировки из них выбираем мы: не чаще, чем рассчитана программа,
-// и не больше дней подряд, чем в ней задумано. Поэтому перегрузить себя календарём нельзя.
+// не больше дней подряд, чем в ней задумано, и с отдыхом между теми же тренировками. Поэтому перегрузить себя календарём нельзя.
 // Программа это очередь тренировок. Даты не хранятся: каждый раз раскладываем остаток очереди по выбранным дням,
 // поэтому пропуск, лишняя тренировка или исправленный отчёт сдвигают всё остальное сами.
 import { dayOf, timeOf } from './weight.js';
@@ -26,6 +26,15 @@ export function longestRun(days) {
   return Math.max(0, ...days.map(from));
 }
 
+const FRESH = 2; // через столько дней, 48 часов, сил на те же мышцы обычно снова хватает; источники в js/screens/calendar.js
+/** Через сколько дней после каждой тренировки недели можно следующую: там, где программа ставит отдых, он останется. */
+const gapsOf = advice => advice.map((x, i) => Math.min(FRESH, (advice[(i + 1) % advice.length] - x + 7) % 7 || 7));
+/** То же для тренировки номер day недели week. Последняя на неделе: отдых как перед новой неделей. */
+function gapAfter(program, week, day) {
+  const gaps = gapsOf(suggested(program)), all = program.weeks[week].days.flatMap((x, i) => x.items.length ? [i] : []), i = all.indexOf(day);
+  return (i === all.length - 1 ? gaps.at(-1) : gaps[i]) ?? 1;
+}
+
 /** Насколько неровно разложены дни: сумма квадратов промежутков. */
 const unevenness = days => days.reduce((sum, x, i) => sum + ((days[(i + 1) % days.length] - x + 7) % 7 || 7) ** 2, 0);
 /** Все наборы из этих дней. */
@@ -35,7 +44,8 @@ const subsets = days => Array.from({ length: 2 ** days.length - 1 }, (_, i) => d
 export function arrange(free, program) {
   const advice = suggested(program), most = longestRun(advice);
   if (advice.every(x => free.includes(x))) return advice;
-  return subsets(free).filter(x => x.length <= program.dpw && longestRun(x) <= most)
+  const need = gapsOf(advice), fits = days => days.some((_, shift) => need.every((gap, i) => gapsOf(days)[(i + shift) % days.length] >= gap)); // отдых приходится туда же, куда в программе
+  return subsets(free).filter(x => x.length <= program.dpw && longestRun(x) <= most && (x.length < program.dpw || fits(x)))
     .reduce((best, x) => x.length > best.length || (x.length === best.length && unevenness(x) < unevenness(best)) ? x : best);
 }
 
@@ -94,6 +104,13 @@ export class Schedule {
   /** Первый день, на который можно ставить следующую тренировку. */
   get #from() { return Math.max(this.#last + 1, dayOf(Math.max(this.coach.state.cycle.started, this.coach.state.cycle.resumed ?? 0))); }
 
+  /** С какого дня хватит сил на следующую тренировку после последней сделанной. */
+  get #ready() {
+    const { log, cycle } = this.coach.state, last = log.at(-1);
+    if (!last) return 0;
+    return Math.min(this.today, dayOf(last.finished)) + (last.cycle === cycle.id ? gapAfter(this.coach.current.program, last.week, last.day) : 1);
+  }
+
   /** Сколько дней подряд человек тренируется к этому дню, не считая его самого. */
   #streak(day, trained) { let n = 0; while (trained.has(day - n - 1)) n++; return n; }
 
@@ -108,19 +125,20 @@ export class Schedule {
     const { current } = this.coach;
     if (!current || !free) return [];
     const days = arrange(free, current.program), trained = new Set(this.done.keys()), result = [];
-    let from = this.#from;
+    let from = this.#from, ready = this.#ready;
     for (const x of queue(current.program, current.cycle.week, current.cycle.day)) {
       if (!x.plan.items.length) { from++; continue; } // день отдыха занимает сутки сразу после тренировки
-      const date = this.#slot(days, Math.max(from, this.today), trained);
+      const date = this.#slot(days, Math.max(from, ready, this.today), trained);
       result.push({ ...x, date });
       trained.add(date);
       from = date + 1;
+      ready = date + gapAfter(current.program, x.week, x.day);
     }
     return result;
   }
 
   /** Можно ли тренироваться сегодня вне плана: сил уже хватит. */
-  get rested() { const trained = this.done; return !trained.has(this.today) && this.#streak(this.today, trained) < this.most; }
+  get rested() { const trained = this.done; return !trained.has(this.today) && this.today >= this.#ready && this.#streak(this.today, trained) < this.most; }
 
   /** Ближайшая тренировка: {date, week, day, plan} или null. */
   get next() { return this.on ? this.plan()[0] ?? null : null; }
@@ -133,7 +151,7 @@ export class Schedule {
   get missed() {
     const { current } = this.coach;
     if (!this.on || !current.day.items.length) return null;
-    const date = this.#slot(this.days, Math.max(this.#from, this.#saved.since), this.done);
+    const date = this.#slot(this.days, Math.max(this.#from, this.#ready, this.#saved.since), this.done);
     return date < this.today ? date : null;
   }
 
