@@ -1,10 +1,12 @@
 // Еда на день, желаемый вес и график веса. Расчёты в js/diet.js, js/weight.js и js/menu.js.
 import { foods } from '../base.js';
 import { LIMITS } from '../domain.js';
-import { AVOID, shortage } from '../menu.js';
+import { shortage } from '../menu.js';
+import { FOODS, cookText } from '../products.js';
 import { button, days, esc, header, kg, num, plural, read } from '../ui.js';
 import { suspicious, timeOf } from '../weight.js';
 import { numbers, picture } from './food.js';
+import { allergenNames, limitsText, noMenu } from './products.js';
 
 const LONG_AGO = 120;                   // дней истории на графике
 export const dayText = (day, now = Date.now()) => { const at = new Date(timeOf(day)); return at.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...at.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' } }).replace(' г.', ''); };
@@ -182,18 +184,18 @@ export const menu = {
   render({ app }) {
     const { diet } = app.coach;
     if (!diet.on) return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1><p>Чтобы собрать день, мне нужно знать, сколько калорий тебе подходит. Расчёт включается во вкладке «Питание».</p>${button('go', diet.shown ? 'eat' : 'profile', diet.shown ? 'Открыть «Питание»' : 'Открыть профиль', { cls: 'go' })}`)}<main></main>`;
-    const { food } = diet, { meals, total, goal } = diet.meals, lack = shortage(total, goal);
-    return `${header(`${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1>
-        ${dayButtons(diet)}${numbers(goal)}`)}<main data-art="${meals.map(x => x.dish.art).filter(x => !x.startsWith('s-')).join(' ')}">
-      <section class="band"><div class="in"><h2>Меню</h2><p>${diet.diet ? `Диета: ${diet.diet.name}. ` : ''}Вес сырых и сухих продуктов.</p>
-        <div class="meals">${meals.map((meal, i) => mealCard(meal, i)).join('')}</div>
+    const day = diet.meals, limits = limitsText(diet), top = `${app.backButton()}<h1 tabindex="-1">Еда на сегодня</h1>${dayButtons(diet)}${numbers(diet.goal)}`;
+    if (!day) return `${header(top)}<main><section class="band"><div class="in"><h2>Меню</h2>${noMenu(diet)}</div></section></main>`;
+    const { meals, total, goal } = day, lack = shortage(total, goal);
+    return `${header(top)}<main data-art="${meals.map(x => x.art).filter(x => !x.startsWith('s-')).join(' ')}">
+      <section class="band"><div class="in"><h2>Меню</h2><p>${diet.diet ? `Диета: ${diet.diet.name}. ` : ''}Вес сырых и сухих продуктов. Нажми на продукт, чтобы заменить его или убрать.</p>
+        <div class="meals">${meals.map((meal, i) => mealCard(meal, i, diet)).join('')}</div>
         <p><b>Всего ${Math.round(total.kcal / 10) * 10} ккал:</b> белков ${Math.round(total.protein)} г, жиров ${Math.round(total.fat)} г, углеводов ${Math.round(total.carbs)} г.</p>
         ${lack.kcal || lack.protein ? `<p class="note">До нормы не хватает ${[lack.kcal && `${lack.kcal} ккал`, lack.protein && `${lack.protein} г белка`].filter(Boolean).join(' и ')}. ${meals.length < diet.mealChoices.at(-1) ? 'Замени одно из блюд или прибавь ещё один приём пищи.' : 'Замени одно из блюд или добери перекусом от себя.'}</p>` : ''}
         <div>${button('shuffle', '', 'Собрать другой день')}</div></div></section>
       <section class="band soft"><div class="in"><h2>Под тебя</h2><div class="facet"><h3>Сколько раз ешь</h3><div class="three" role="group" aria-label="Сколько раз ешь">${diet.mealChoices.map(n => button('meals', n, n, { pressed: n === meals.length })).join('')}</div></div>
-        <div class="facet"><h3>Чего не ешь</h3><div class="row" role="group" aria-label="Чего не ешь">${Object.entries(AVOID).map(([key, [name]]) => button('avoid', key, name, { pressed: food.avoid.includes(key) })).join('')}</div></div>
-        <div>${button('go', 'diets', diet.diet ? 'Сменить диету' : 'Выбрать диету')}</div>
-        <p class="mut">Аллергия? Проверяй состав каждого блюда: я убираю только то, что отмечено.</p></div></section></main>`;
+        <div class="facet"><h3>Аллергии и нелюбимое</h3><p>${limits || 'Отметь, что тебе нельзя или не нравится: заменю в каждом блюде.'}</p><div>${button('go', 'products', 'Продукты и аллергены')}</div></div>
+        <div>${button('go', 'diets', diet.diet ? 'Сменить диету' : 'Выбрать диету')}</div></div></section></main>`;
   },
 
   actions: {
@@ -201,11 +203,22 @@ export const menu = {
     swap: ({ app }, i) => { app.coach.diet.swap(+i); app.render(); },
     shuffle: ({ app }) => { app.coach.diet.shuffle(); app.render(); },
     meals: ({ app }, n) => { app.coach.diet.set({ meals: +n, menu: null }); app.render(); },
-    avoid: ({ app }, key) => { if (app.coach.diet.toggle(key)) app.render(); else app.toast('Без этого день собрать не из чего. Верни что-нибудь из списка'); },
+    change: ({ app }, value) => { const [dish, food] = value.split('/'); return app.push('change', { dish, food }); },
+    restore: ({ app }, dish) => { app.coach.diet.restore(dish); app.render(); app.toast('Вернул обычный состав'); },
     food: async ({ app }, id) => { await foods.load(); app.push('food', { id }); },
   },
 };
 
-const mealCard = ({ name, dish, items, kcal, protein }, i) => `<article class="meal"><span class="thumb">${picture(dish.art)}</span><div><small class="mut">${name}</small><h3>${esc(dish.name)}</h3><small>${Math.round(kcal / 10) * 10} ккал, белка ${Math.round(protein)} г</small></div>
-  <ul>${items.map(([food, amount]) => `<li><span>${food}</span><b>${amount}</b></li>`).join('')}</ul>${dish.how ? `<p class="mut">${dish.how}</p>` : ''}
-  <div class="row">${button('swap', i, 'Заменить')}${dish.card ? button('food', dish.card, 'Как готовить') : ''}</div></article>`;
+/** Строка состава: нажатие открывает замену. */
+const part = (dish, { food, from, name, amount }) => `<li>${button('change', `${dish.id}/${from}`, `<span>${name}${food === from ? '' : `<small>вместо: ${FOODS[from][0]}</small>`}</span><b>${amount}</b>`, { cls: 'ing' })}</li>`;
+
+/** Рецепт написан для обычного состава, поэтому о заменах говорим отдельно. */
+function howTo(dish, swaps) {
+  const own = swaps.map(([, food]) => cookText(food) && `${FOODS[food][0]}: ${cookText(food)}.`).filter(Boolean).join(' ');
+  return [dish.how && `${own ? '<b>Рецепт для обычного состава.</b> ' : ''}${dish.how}`, own && `<b>Замена.</b> ${own[0].toUpperCase()}${own.slice(1)}`].filter(Boolean).map(text => `<p class="mut">${text}</p>`).join('');
+}
+
+const mealCard = ({ name, dish, title, art, items, swaps, gone, traces, kcal, protein }, i, diet) => `<article class="meal"><span class="thumb">${picture(art)}</span><div><small class="mut">${name}</small><h3>${esc(title)}</h3><small>${Math.round(kcal / 10) * 10} ккал, белка ${Math.round(protein)} г</small></div>
+  <ul>${items.map(x => part(dish, x)).join('')}</ul>${gone.length ? `<p class="off">Без этого: ${gone.map(food => button('change', `${dish.id}/${food}`, FOODS[food][0], { cls: 'plain' })).join(', ')}</p>` : ''}
+  ${traces.length ? `<p class="trace">Возможны следы, проверь упаковку: ${traces.map(([food, keys]) => `${FOODS[food][0]} (${allergenNames(keys)})`).join(', ')}.</p>` : ''}${howTo(dish, swaps.filter(([, food]) => items.some(x => x.food === food)))}
+  <div class="row">${button('swap', i, 'Другое блюдо')}${dish.card ? button('food', dish.card, 'Как готовить') : ''}${diet.isMine(dish.id) ? button('restore', dish.id, 'Обычный состав') : ''}</div></article>`;

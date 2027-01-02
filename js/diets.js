@@ -1,8 +1,12 @@
 // Диеты для личной нормы: что каждая меняет в БЖУ и в меню. Описания и источники лежат в карточках раздела «Диеты».
 // Калории диета не трогает: они зависят от цели. Белок ниже нормы под цель не опускает.
-const RED = ['beef', 'pork', 'liver'], GRAINS = ['buck', 'rice', 'oats', 'pasta', 'bulgur', 'quinoa', 'rye', 'whole'], BEANS = ['beans', 'lentil', 'chick', 'peas', 'tofu', 'soyprot'];
-const DAIRY = ['curd', 'curd0', 'milk', 'kefir', 'yogurt', 'cheese', 'whey'], NUTS = ['walnut', 'almond', 'peanut'], MEATLESS = [...RED, 'chicken', 'turkey', 'salmon', 'cod', 'tuna', 'mackerel', 'herring', 'shrimp'];
-const FRUIT = ['apple', 'banana', 'orange', 'straw', 'honey'];
+import { ofKind, withAllergen } from './products.js';
+
+const RED = ofKind('red'), GRAINS = ofKind('side', 'bread'), BEANS = ofKind('bean', 'soy'), SOY = withAllergen('soy'), DAIRY = withAllergen('milk'), NUTS = ofKind('nut'), MEATLESS = ofKind('red', 'bird', 'fish', 'sea');
+const SEED_OILS = ['rape', 'sunoil'], HARD_FATS = ['butter', 'cocooil'], SALTY = ['olives', 'herring', 'sardine', 'pickle', 'sauer', 'soysauce'], SUGAR = ['sugar', 'jam', 'choco'];
+const except = (list, ...keep) => list.filter(x => !keep.includes(x));
+// Что растёт далеко на юге: в северной диете этого нет
+const SOUTH = ['avocado', 'olives', 'cococream', 'cocooil', 'oil', 'batat', 'eggplant', 'banana', 'kiwi', 'pineapple', 'mango', 'persimmon', 'pomegranate', 'dates', ...withAllergen('citrus')];
 
 /**
  * card: карточка в базе. what: что меняется, коротко. protein: г на кг, не меньше. fat: доля калорий. carbs: жёсткая доля углеводов (кето).
@@ -11,14 +15,14 @@ const FRUIT = ['apple', 'banana', 'orange', 'straw', 'honey'];
  */
 export const DIETS = {
   med: { card: 'sredizemnomorskaya', name: 'Средиземноморская', what: 'Рыба, бобовые, овощи, оливковое масло и орехи. Жиров больше, углеводов меньше.', fat: 0.35,
-    ban: [...RED, 'rape'], best: 'yogmed tofu losos lososbul nutkur treskanut salat fasol frukty hummus vecher' },
+    ban: [...RED, ...SEED_OILS, ...HARD_FATS, ...SUGAR], best: 'yogmed tofu losos lososbul nutkur treskanut salat fasol frukty hummus vecher' },
   dash: { card: 'dash', name: 'DASH', what: 'Овощи, фрукты, крупы и нежирное молочное. Мало соли и жирного мяса.', fat: 0.27,
-    ban: [...RED, 'cheese', 'olives', 'herring'], best: 'ovsyanka yogmed kurkart treska indeyka chechevica nutkur yogfr tvoryab frukty',
+    ban: [...RED, ...ofKind('cheese'), ...SALTY, ...HARD_FATS, ...SUGAR], best: 'ovsyanka yogmed kurkart treska indeyka chechevica nutkur yogfr tvoryab frukty',
     note: 'Не досаливай еду. Пьёшь таблетки от давления или болеют почки? Сначала к врачу.' },
   north: { card: 'severnaya', name: 'Северная', what: 'Рыба, рожь, овёс, капуста, свёкла и ягоды. Жиров немного больше.', fat: 0.32,
-    ban: ['rice', 'pasta', 'bulgur', 'quinoa', 'avocado', 'olives', 'banana', 'orange', 'tofu', 'chick', 'oil', 'beef'], best: 'ovsyanka rzhan skumbriya seld goroh treskan tvoryab rzhkef' },
+    ban: [...except(ofKind('side'), 'buck', 'oats', 'barley', 'yachka', 'millet'), ...SOUTH, ...SOY, 'chick', 'lavash', 'corntort', 'beef', 'lamb', ...HARD_FATS], best: 'ovsyanka rzhan skumbriya seld goroh treskan tvoryab rzhkef' },
   japan: { card: 'yaponskaya', name: 'Японская', what: 'Рис, рыба, соя и овощи. Жиров меньше, углеводов больше.', fat: 0.23,
-    ban: [...RED, 'cheese', 'whole', 'rye', 'pasta', 'buck', 'bulgur', 'quinoa', 'olives'], best: 'risyayco risfish lososris krevetki tofuris onigiri yogfr', note: 'Соевый соус очень солёный: бери немного или разводи водой.' },
+    ban: [...RED, ...ofKind('cheese'), ...ofKind('bread'), ...except(ofKind('side'), 'rice', 'ricenoodle', 'oats'), 'olives', 'cream', ...HARD_FATS], best: 'risyayco risfish lososris krevetki tofuris onigiri yogfr', note: 'Соевый соус очень солёный: бери немного или разводи водой.' },
   protein: { card: 'belkovaya', name: 'Высокобелковая', adult: 'Она придумана для сушки, а худеть до 18 лет не стоит: телу нужна энергия на рост.',
     what: 'Белка примерно на 15% больше, чем обычно на сушке. Сытнее и бережёт мышцы.', protein: 2.3, fat: 0.25, ban: [], best: 'omlet tvorog grechka indeyka treska salat kurkart curdbanana sendvich tost',
     note: 'При болезни почек количество белка назначает врач.' },
@@ -37,15 +41,15 @@ export const DIETS = {
     what: 'Шесть недель сушки, потом неделя на поддержании, и снова.', goal: 'cut', breaks: true, ban: [], best: '' },
   samurai: { card: 'samurai', name: 'Самурая', adult: 'Она убирает хлеб, овсянку, молоко и орехи. Без них труднее набрать кальций и клетчатку, а они сейчас очень нужны.',
     what: 'Мясо, птица, рис, гречка и овощи. Без хлеба, макарон, овсянки, молока и орехов.', fat: 0.28,
-    ban: ['oats', 'pasta', 'whole', 'rye', 'milk', ...NUTS, 'rape'], best: 'grechyayco risyayco kartyayco samuray grechka steyk kinoa pechen steykkart tvoryab yabind', note: 'Рыбы в этой диете нет, но мы советуем есть её два раза в неделю.' },
+    ban: ['oats', 'pasta', 'gfpasta', 'couscous', 'semolina', ...ofKind('bread'), 'milk', 'lfmilk', ...NUTS, ...SEED_OILS, ...SUGAR], best: 'grechyayco risyayco kartyayco samuray grechka steyk kinoa pechen steykkart tvoryab yabind', note: 'Рыбы в этой диете нет, но мы советуем есть её два раза в неделю.' },
   vertical: { card: 'vertikalnaya', name: 'Вертикальная', adult: 'Она убирает почти все крупы, бобовые и орехи. Растущему телу нужна разная еда.',
     what: 'Рис и мясо, которые легко съесть много. Для тех, кому нужно очень много калорий.', fat: 0.25,
-    ban: ['buck', 'bulgur', 'quinoa', 'oats', 'pasta', 'whole', 'rye', ...BEANS, 'cabbage', 'broccoli', ...NUTS], best: 'risyayco risfish kartyayco steykris samuray lososris yogfr yabind onigiri', note: 'Красного мяса не больше 350–500 г готового в неделю, остальное птица и рыба.' },
+    ban: [...except(GRAINS, 'rice', 'ricenoodle'), ...BEANS, 'cabbage', 'sauer', 'broccoli', 'caulif', 'onion', ...NUTS, ...ofKind('seed')], best: 'risyayco risfish kartyayco steykris samuray lososris yogfr yabind onigiri', note: 'Красного мяса не больше 350–500 г готового в неделю, остальное птица и рыба.' },
   paleo: { card: 'paleo', name: 'Палео', adult: 'Она убирает молочное, крупы и бобовые. Не хватит кальция, а кости сейчас набирают прочность.',
     what: 'Мясо, рыба, яйца, овощи, фрукты и орехи. Без круп, бобовых и молочного.', fat: 0.36,
-    ban: [...GRAINS, ...BEANS, ...DAIRY, 'peanut', 'rape'], best: 'kartyayco fruktyayco lososavo steykkart kurkart losos treska svinina frukty yabind paleosneck', note: 'Без молочного мало кальция: добирай его зеленью, рыбой с костями и водой с кальцием.' },
+    ban: [...GRAINS, ...BEANS, ...SOY, ...DAIRY, 'oatmilk', 'ricemilk', 'peaprot', 'peanut', 'pb', 'corn', 'greenpea', 'greenbean', ...SEED_OILS, ...SUGAR], best: 'kartyayco fruktyayco lososavo steykkart kurkart losos treska svinina frukty yabind paleosneck', note: 'Без молочного мало кальция: добирай его зеленью, рыбой с костями и водой с кальцием.' },
   keto: { card: 'keto', name: 'Кето', adult: 'Почти без углеводов не хватит сил на рост, учёбу и тренировки. Подросткам кето назначают только врачи и только при болезни.',
-    what: 'Почти без углеводов, около 70% калорий из жира.', carbs: 0.06, ban: [...GRAINS, ...BEANS, ...FRUIT, 'potato', 'milk', 'kefir', 'yogurt', 'carrot', 'beet'],
+    what: 'Почти без углеводов, около 70% калорий из жира.', carbs: 0.06, ban: [...GRAINS, ...BEANS, ...ofKind('fruit', 'dried', 'sweet', 'root'), ...except(ofKind('berry'), 'blue', 'raspb', 'blackb'), 'milk', 'lfmilk', 'oatmilk', 'ricemilk', 'kefir', 'yogurt', 'soyyog', 'carrot', 'beet', 'corn', 'greenpea', 'pumpkin', 'onion', 'cashew'],
     best: 'omletavo ketotvorog lososavo ketosteyk ketolosos ketokur ketoskum ketosyr ketoegg ketoavo',
     ask: ['Кето', 'Без врача нельзя при диабете на лекарствах, болезнях почек, печени и поджелудочной, беременности и кормлении. Холестерин может сильно вырасти, его стоит проверить.'],
     note: 'В первую неделю уйдёт 2–3 кг воды, это ещё не жир. Проверь холестерин через пару месяцев.' },

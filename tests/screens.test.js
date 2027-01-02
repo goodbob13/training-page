@@ -20,6 +20,9 @@ const { maxes } = await import('../js/screens/maxes.js');
 const { profile, progress } = await import('../js/screens/me.js');
 const { menu } = await import('../js/screens/diet.js');
 const { chooseDiet, diets, eat, norm } = await import('../js/screens/eat.js');
+const { change, products } = await import('../js/screens/products.js');
+const { DISHES } = await import('../js/dishes.js');
+const { ALLERGENS } = await import('../js/products.js');
 const { DIETS } = await import('../js/diets.js');
 const { dayOf } = await import('../js/weight.js');
 const { warmup } = await import('../js/screens/warmup.js');
@@ -39,6 +42,8 @@ const PEOPLE = {
   },
   'на кето': coach => { coach.state.food = { ...emptyFood(), height: 180, diet: 'keto', dietSince: dayOf(coach.now()) }; },
   'сушка с перерывом, неделя отдыха': coach => { coach.state.food = { ...emptyFood(), height: 180, goal: 'cut', diet: 'breaks', dietSince: dayOf(coach.now()) - 44, since: 0 }; },
+  'с аллергиями и своими блюдами': coach => { coach.state.food = { ...emptyFood(), height: 180, avoid: ['fish'] }; coach.state.eats = { allergy: ['milk', 'gluten', 'nuts'], off: ['onion', 'tomato'], mine: { grechka: { buck: 'potato', cucumber: '' } } }; },
+  'меню собрать не из чего': coach => { coach.state.food = { ...emptyFood(), height: 180, diet: 'keto', dietSince: 0 }; coach.state.eats = { allergy: ['milk', 'egg', 'fish', 'nuts'], off: [], mine: {} }; },
   'питание выключено': coach => { coach.state.food = { ...emptyFood(), height: 180 }; coach.state.prefs.foodTab = false; },
   'подросток': coach => { coach.state.user.birth = 2012; coach.state.food = { ...emptyFood(), goal: 'gain', target: 90, diet: 'med', split: true }; },
   'подросток с прежней сушкой': coach => { coach.state.user.birth = 2010; coach.state.food = { ...emptyFood(), height: 175, goal: 'cut', target: 60, diet: 'keto' }; },
@@ -77,6 +82,8 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
     if (coach.diet.shown) await show('Питание', eat);
     if (coach.diet.food) await show('Моя норма', norm);
     if (coach.diet.on) await show('Диеты', diets);
+    await show('Продукты и аллергены', products);
+    for (const { id, items } of Object.values(DISHES)) for (const { food: x } of items) await show(`${id}: ${x}`, change, { dish: id, food: x });
     await show('Максимумы', maxes);
     assert.match(await show('Профиль', profile), />Профиль</);
   });
