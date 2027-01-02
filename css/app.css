@@ -156,6 +156,7 @@ body:not(.focus) .ask { min-height: calc(100vh - var(--nav) - var(--safe-bottom)
 .chart text { fill: var(--mut); font: 400 12px 'Golos Text', sans-serif; }
 .figure { display: grid; gap: 4px; }
 .figure .big { font-size: 32px; }
+.figure > svg + div { margin-top: 8px; }
 
 /* ---------- Меню внизу ---------- */
 #nav { position: fixed; inset: auto 0 0; z-index: 3; background: var(--soft); border-top: 1px solid #ffffff14; padding-bottom: var(--safe-bottom); }
@@ -390,6 +391,20 @@ main .tile img { height: 150px; }
 .win.calm { display: block; background: var(--card); padding: 14px 16px; }
 .win.calm img { float: right; height: 124px; margin: 0 -4px 4px 10px; }
 .win.calm p { margin-top: 8px; }
+/* Упражнение в «Прогрессе»: название и рекорд слева, маленький график справа */
+.tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
+.track { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; min-height: 64px; padding: 10px 14px; border-color: transparent; border-radius: 14px; }
+.track b { font-weight: 600; overflow-wrap: anywhere; }
+.track small { color: var(--mut); opacity: 1; }
+.track small.up { color: var(--good); }
+.spark { width: 74px; text-align: right; }
+.spark svg { display: block; width: 74px; height: 30px; fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--link); stroke: none; }
+.records { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); gap: 12px 20px; }
+.records > div { line-height: 1.35; }
+.records small { display: block; margin-top: 2px; }
+.history li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.history small { display: block; }
 main .lifts > .figure { padding: 14px 16px; border-radius: 14px; background: var(--card); }
 
 /* ---------- Строки плана с картинками ---------- */
