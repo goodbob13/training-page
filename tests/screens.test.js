@@ -108,9 +108,9 @@ for (const [who, prepare] of Object.entries(PEOPLE)) {
 }
 
 test('анкету можно заполнить прямо в профиле', () => {
-  const { coach } = newCoach(), said = [], opened = [];
+  const { coach } = newCoach(), said = [], drawn = [];
   coach.state.user = null;
-  const app = { coach, draft: {}, winter: false, store: { status: 'local', save() {} }, render() {}, toast: x => { said.push(x); }, open: x => opened.push(x) }, context = { app, params: {} };
+  const app = { coach, draft: {}, winter: false, store: { status: 'local', save() {} }, render: x => { drawn.push(!!x?.top); }, toast: x => { said.push(x); }, open() {} }, context = { app, params: {} };
   const { actions, on } = profile, type = (about, value) => on.input(context, { dataset: { about }, value });
   actions.save(context);
   assert.match(said.at(-1), /пол/);
@@ -122,7 +122,8 @@ test('анкету можно заполнить прямо в профиле', 
   assert.equal(coach.state.user, null);
   actions.since(context, '0');
   actions.save(context);
-  assert.deepEqual(opened, ['profile']);
+  assert.equal(drawn.at(-1), true); // остаёмся в профиле, «Назад» вернёт туда, откуда пришли
+  assert.deepEqual(app.draft, {});
   assert.equal(coach.state.user.weight, 61.5);
   assert.equal(coach.level, 'beginner');
   assert.equal(coach.explain, true);
