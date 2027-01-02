@@ -215,7 +215,7 @@ export class Coach {
       if (plan.factor < 1) {
         for (const lift of program.maxes) {
           const max = d.grows(program, lift) && this.state.maxes[lift];
-          if (max) this.#setMax(lift, max.value * plan.factor, PLANNED);
+          if (max) this.#setMax(lift, max.value * plan.factor, max.source === ESTIMATED ? ESTIMATED : PLANNED);
         }
       }
       Object.assign(cycle, { week: plan.week, day: 0 });
