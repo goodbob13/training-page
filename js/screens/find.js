@@ -3,7 +3,7 @@ import { exercises, people } from '../base.js';
 import { SPORTS } from '../catalog.js';
 import { Finder } from '../finder.js';
 import { GEAR, GEAR_NAMES } from '../home.js';
-import { LEVEL, LEVEL_SHORT, SPORT, button, days, esc, programCard } from '../ui.js';
+import { LEVEL, LEVEL_SHORT, SPORT, button, days, esc, picture, programCard } from '../ui.js';
 import { personButton } from './base.js';
 
 const SHOWN = 12;
@@ -44,7 +44,7 @@ const examples = () => EXAMPLES.map(([title, list]) => `<div class="facet"><h3>$
 
 export function findResults({ app, params }) {
   if (!view.open) return '';
-  if (!view.query.trim()) return `<p>Пиши как удобно: цель, мышцы, тренер, спортсмен, сколько дней и какой опыт. Ошибки не помешают.</p>${examples()}`;
+  if (!view.query.trim()) return `<div class="hero">${picture('robot', 'guest')}<p>Пиши как удобно: цель, мышцы, тренер, спортсмен, сколько дней и какой опыт. Ошибки не помешают.</p></div>${examples()}`;
   if (!finder) return failed ? `<p class="note">Не все программы загрузились. Проверь связь.</p><div>${button('findRetry', '', 'Попробовать ещё раз')}</div>` : '<p role="status"><i class="mini" aria-hidden="true"></i> Загружаю программы…</p>';
   const { coach } = app, { user, wishes } = coach.state;
   const found = finder.search(view.query, { level: user && coach.level, athlete: user && coach.athlete, sport: params.sport, gear: wishes.home?.gear });

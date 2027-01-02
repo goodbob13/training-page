@@ -67,9 +67,11 @@ export class Coach {
   }
 
   /** Уровень человека. По силе уточняем, только если максимумы введены, а не прикинуты. Без анкеты: начинающий. */
-  get level() {
+  get level() { return this.#levelWith(this.state.maxes); }
+
+  #levelWith(maxes) {
     if (!this.athlete) return 'beginner';
-    const real = Object.entries(this.state.maxes).filter(([, m]) => !GUESSED.includes(m.source)).map(([x, m]) => [x, m.value]);
+    const real = Object.entries(maxes).filter(([, m]) => !GUESSED.includes(m.source)).map(([x, m]) => [x, m.value]);
     return d.trainingLevel(this.athlete, Object.fromEntries(real));
   }
 
@@ -95,13 +97,14 @@ export class Coach {
   }
 
   /** Максимум и его источник для показа. Если цифры нет: от соседнего движения, по анкете или пример. */
-  maxInfo(lift) {
-    const known = this.state.maxes[lift];
-    if (known) return known;
-    const [base, factor] = d.DERIVED[lift] ?? [];
+  maxInfo(lift) { return this.state.maxes[lift] ?? this.guessMax(lift); }
+
+  /** Каким был бы максимум, если бы человек его не вводил. */
+  guessMax(lift) {
+    const { [lift]: _, ...others } = this.state.maxes, [base, factor] = d.DERIVED[lift] ?? [];
     if (this.state.maxes[base]) return { value: this.state.maxes[base].value * factor, source: DERIVED };
     if (!this.athlete) return { value: SAMPLE[lift], source: 'sample' };
-    const value = d.estimateMax(lift, this.athlete, this.level);
+    const value = d.estimateMax(lift, this.athlete, this.#levelWith(others));
     return value ? { value, source: ESTIMATED } : { value: null, source: null };
   }
 
@@ -117,18 +120,38 @@ export class Coach {
     return Object.fromEntries(lifts.map(x => [x, this.maxInfo(x).value]).filter(([, value]) => value));
   }
 
-  enterMax(lift, value) {
+  enterMax(lift, value) { this.#retype({ lift, value }); }
+
+  /** Человек стёр свой максимум. Идущей программе вес нужен, поэтому в ней остаётся прикидка, как на старте. */
+  eraseMax(lift) {
+    const known = this.state.maxes[lift], { cycle } = this.state;
+    if (!known || GUESSED.includes(known.source)) return;
+    const program = cycle && this.catalog.get(cycle.program); // нет, если направление не загружено: тогда прикидка не помешает
+    const { value, source } = this.guessMax(lift), needed = cycle && d.STRENGTH.includes(lift) && (!program || program.maxes.includes(lift));
+    this.#retype(needed && value && source !== 'sample' ? { lift, value, source } : { lift, value: null });
+  }
+
+  #retype(fields) {
     const { events } = this.#book() ?? {}, last = events?.at(-1);
-    if (last?.type === 'max' && last.lift === lift && this.now() - last.at < RETYPE) events.pop(); // человек ещё набирает
-    this.#perform('max', { lift, value });
+    if (last?.type === 'max' && last.lift === fields.lift && this.now() - last.at < RETYPE) { // человек ещё набирает
+      events.pop();
+      if (last.source) this.state.history[last.lift].pop(); // и прикидка вместо стёртой цифры тоже не понадобилась
+    }
+    this.#perform('max', fields);
+  }
+
+  /** Человек ввёл максимум или стёр его: тогда вместо цифры прикидка с её источником или ничего. */
+  #typeMax({ lift, value, source = ENTERED }) {
+    const before = this.state.maxes[lift], history = this.state.history[lift];
+    if (before?.source === ENTERED && history?.length && this.now() - history.at(-1)[0] < RETYPE) history.pop();
+    if (value) this.#setMax(lift, value, source); else delete this.state.maxes[lift];
   }
 
   /** Новое значение максимума. Итог недели сбрасывается: дальше считаем уже от него. */
   #setMax(lift, value, source, streak = 0) {
-    const at = this.now(), before = this.state.maxes[lift];
+    const at = this.now();
     this.state.maxes[lift] = { value, source, outcome: d.DONE, streak };
     const history = this.state.history[lift] ??= [];
-    if (source === ENTERED && before?.source === ENTERED && history.length && at - history.at(-1)[0] < RETYPE) history.pop();
     history.push([at, Math.round(value * 100) / 100]);
     if (history.length > HISTORY_LIMIT) history.splice(0, history.length - HISTORY_LIMIT);
   }
@@ -232,7 +255,7 @@ export class Coach {
     this.#event = event;
     try {
       const result = { report: () => this.#report(event), skip: () => this.#skip(), comeback: () => this.#resume(event),
-        max: () => this.#setMax(event.lift, event.value, ENTERED) }[event.type]();
+        max: () => this.#typeMax(event) }[event.type]();
       book?.events.push(event);
       return result;
     } finally { this.#event = null; }
@@ -511,8 +534,8 @@ export class Coach {
 
   /** Насколько вырос расчётный максимум с начала цикла: [[движение, кг], …]. */
   get gains() {
-    const { cycle, maxes } = this.state;
-    return Object.entries(cycle?.start ?? {}).filter(([x]) => d.STRENGTH.includes(x) && maxes[x])
+    const { cycle, maxes } = this.state, typed = lift => cycle.events?.findLast(x => x.type === 'max' && x.lift === lift);
+    return Object.entries(cycle?.start ?? {}).filter(([x]) => d.STRENGTH.includes(x) && maxes[x] && !typed(x)?.source) // стёр цифру: сравнивать не с чем
       .map(([x, value]) => [x, maxes[x].value - value]).filter(([, gain]) => Math.abs(gain) >= 0.05);
   }
 }

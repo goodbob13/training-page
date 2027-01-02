@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { workOf, zones } from '../js/body.js';
+import { circuitHero, workOf, zones } from '../js/body.js';
 import { Catalog } from '../js/catalog.js';
 
 const root = new URL('../', import.meta.url), text = file => readFileSync(new URL(file, root), 'utf8');
@@ -32,6 +32,20 @@ test('у каждого дня всех программ есть мышцы н�
     }
   }
   assert.ok(count > 5000);
+});
+
+test('герои дня чередуются, и каждый нарисован', () => {
+  const met = new Set();
+  for (const name of ['Жим лёжа', 'Подтягивания', 'Присед', 'Жим стоя']) {
+    const heroes = [0, 1, 2, 3, 4, 5].map(turn => workOf({ items: [lift(name)] }, shelf, turn)?.hero);
+    assert.ok(new Set(heroes).size > 1, name);
+    heroes.forEach(x => met.add(x));
+  }
+  for (const hero of [...met, circuitHero(0), circuitHero(1)]) assert.ok(drawn(hero), hero);
+  const own = text('js/decor.js').match(/const OWN = \{.*\};/)[0];
+  for (const file of ['js/screens/today.js', 'js/screens/report.js', 'js/screens/help.js', 'js/screens/me.js', 'js/screens/find.js']) for (const [, name] of text(file).matchAll(/picture\('([a-z-]+)'/g)) assert.ok(drawn(name), `${file}: ${name}`);
+  assert.ok(drawn('bogatyr') && drawn('yoga')); // поздравляют в конце недели и программы (report.js)
+  for (const [, name] of own.matchAll(/'([a-z-]+)'/g)) assert.ok(drawn(name), name);
 });
 
 test('баннер показывает работу дня: жим, тягу, ноги', () => {
