@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { born } from '../js/domain.js';
 import { ACTIVITY, emptyFood, foodNorm, tooYoung } from '../js/food.js';
-import { AVOID, FOODS, another, buildDay, dishes, mealCount, options, pickDay, shortage, splitNorm } from '../js/menu.js';
+import { AVOID, another, buildDay, mealCount, options, pickDay, plate, shortage, splitNorm } from '../js/menu.js';
+import { dishes } from '../js/dishes.js';
+import { PRODUCTS } from '../js/products.js';
 import { check, dayOf, forecast, record, smooth, suspicious, targetFault, timeOf } from '../js/weight.js';
 import { DIETS, GROUPS, REFUSED } from '../js/diets.js';
 import { newCoach } from './helpers.js';
@@ -98,17 +100,17 @@ test('день сходится с нормой, что бы человек ни
   const people = [[man, 'cut'], [man, 'gain'], [woman, 'cut'], [woman, 'keep'], [{ ...man, weight: 98, level: 'beginner' }, 'gain']], keys = Object.keys(AVOID);
   let days = 0, short = 0;
   for (const avoid of [[], ...keys.map(x => [x]), ['meat', 'bird'], ['meat', 'bird', 'fish'], ['dairy', 'egg'], ['fish', 'nuts']]) for (const [person, goal] of people) for (let seed = 0; seed < 5; seed++) {
-    const norm = foodNorm(person, set({ goal, height: person.sex === 'male' ? 182 : 167 })), picks = pickDay(mealCount(norm.kcal), avoid, seed), { meals, total } = buildDay(norm, picks, avoid);
+    const norm = foodNorm(person, set({ goal, height: person.sex === 'male' ? 182 : 167 })), picks = pickDay(mealCount(norm.kcal), { avoid }, seed), { meals, total } = buildDay(norm, picks, { avoid });
     assert.equal(new Set(picks).size, picks.length);
     const banned = avoid.flatMap(x => AVOID[x][1]);
-    for (const { dish } of meals) assert.ok(dish.items.every(x => !banned.includes(x.food) || x.low === 0), dish.id);
+    for (const { dish, items } of meals) assert.ok(items.every(x => !banned.includes(x.food)), dish.id);
     assert.ok(Math.abs(total.kcal / norm.kcal - 1) < 0.08, `${avoid} ${goal} ${seed}: ${Math.round(total.kcal)} из ${norm.kcal}`);
     days++;
     if (shortage(total, norm).protein) short++;
   }
   assert.ok(short / days < 0.05, `белка мало в ${short} днях из ${days}`);
-  const picks = pickDay(4, [], 1), next = another(picks, 1, []);
-  assert.ok(!picks.includes(next) && options('main', []).some(x => x.id === next));
+  const picks = pickDay(4, {}, 1), next = another(picks, 1, {});
+  assert.ok(!picks.includes(next) && options('main', {}).some(x => x.id === next));
 });
 
 test('тренер ведёт вес, поправку и меню в дневнике', () => {
@@ -131,7 +133,8 @@ test('тренер ведёт вес, поправку и меню в дневн
   diet.swap(1);
   assert.notDeepEqual(diet.picks, picks);
   assert.ok(diet.toggle('fish') && diet.toggle('bird') && diet.toggle('meat'));
-  assert.equal(diet.toggle('beans'), false);
+  assert.ok(diet.toggle('beans'));
+  assert.equal(diet.toggle('egg'), false);
   diet.set({ activity: 'high' });
   assert.equal(diet.food.adjust, 0);
   coach.saveUser({ weight: 87 });
@@ -144,9 +147,9 @@ test('каждая диета: калории под цель, белка не �
   for (const [id] of REFUSED) assert.ok(cards.has(id), id);
   for (const [key, x] of Object.entries(DIETS)) {
     assert.ok(cards.has(x.card), x.card);
-    const own = ['morning', 'main', 'snack'].flatMap(slot => options(slot, [], key));
+    const own = ['morning', 'main', 'snack'].flatMap(slot => options(slot, { diet: key }));
     for (const id of x.best.split(' ').filter(Boolean)) assert.ok(own.some(d => d.id === id), `${key}: ${id}`);
-    for (const dish of own) assert.ok(!dish.items.some(part => part.low && x.ban.includes(part.food)), `${key}: ${dish.id}`);
+    for (const dish of own) assert.ok(!plate(dish, { diet: key }).items.some(part => x.ban.includes(part.food)), `${key}: ${dish.id}`);
     for (const person of [man, woman]) for (const goal of x.goal ? [x.goal] : ['cut', 'keep', 'gain']) {
       const usual = foodNorm(person, set({ goal })), norm = foodNorm(person, set({ goal, diet: key, dietSince: 0 }), 0);
       assert.equal(norm.kcal, usual.kcal);
@@ -154,8 +157,8 @@ test('каждая диета: калории под цель, белка не �
       assert.ok(Math.abs(norm.protein * 4 + norm.fat * 9 + norm.carbs * 4 - norm.kcal) < 45, key);
       if (key !== 'keto') assert.ok(norm.carbs >= 95, `${key}: ${norm.carbs}`);
       for (const seed of [0, 5]) {
-        const { total, meals } = buildDay(norm, pickDay(mealCount(norm.kcal, null, key), [], seed, key), [], key), lack = shortage(total, norm);
-        assert.ok(!meals.some(meal => meal.items.some(([food]) => x.ban.some(id => FOODS[id]?.[0] === food))), key);
+        const { total, meals } = buildDay(norm, pickDay(mealCount(norm.kcal, null, key), { diet: key }, seed), { diet: key }), lack = shortage(total, norm);
+        assert.ok(!meals.some(meal => meal.items.some(({ food }) => x.ban.includes(food))), key);
         assert.ok(Math.abs(total.kcal / norm.kcal - 1) < 0.05 && !lack.protein, `${key} ${goal} ${total.kcal} из ${norm.kcal}`);
       }
     }
@@ -222,9 +225,9 @@ test('взрослому на сушке поправили возраст на 
 });
 
 test('всё, что названо в блюде, в нём есть, а диеты знают только настоящие продукты', () => {
-  const words = { орех: ['walnut', 'almond', 'peanut'], сыр: ['cheese'], хлеб: ['rye', 'whole'], яйц: ['egg'], протеин: ['whey', 'soyprot'], авокадо: ['avocado'], тофу: ['tofu'], творог: ['curd', 'curd0'], картоф: ['potato'], банан: ['banana'], яблок: ['apple'], маслин: ['olives'], миндал: ['almond'], хлопь: ['oats'] };
+  const words = { орех: ['walnut', 'almond', 'peanut', 'hazel', 'cashew'], сыр: ['cheese', 'curd'], хлеб: ['rye', 'whole', 'ricecake'], яйц: ['egg'], протеин: ['whey', 'soyprot'], авокадо: ['avocado'], тофу: ['tofu'], творог: ['curd', 'curd0'], картоф: ['potato'], банан: ['banana'], яблок: ['apple'], маслин: ['olives'], миндал: ['almond'], хлопь: ['oats'] };
   for (const dish of dishes) for (const [word, ids] of Object.entries(words)) {
     if (dish.name.toLowerCase().includes(word)) assert.ok(dish.items.some(x => ids.includes(x.food) && x.low > 0), `${dish.name}: ${word}`);
   }
-  for (const [key, x] of Object.entries(DIETS)) for (const id of x.ban) assert.ok(FOODS[id], `${key}: ${id}`);
+  for (const [key, x] of Object.entries(DIETS)) for (const id of x.ban) assert.ok(PRODUCTS[id], `${key}: ${id}`);
 });

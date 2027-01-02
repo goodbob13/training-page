@@ -2,7 +2,10 @@
 import { foods } from '../base.js';
 import { ACTIVITY, ADULT, GOALS, GOAL_NOTES, PROOF, TOPICS, shares, tooYoung } from '../food.js';
 import { dietByCard } from '../diets.js';
-import { button, esc, header, linkify, num } from '../ui.js';
+import { dishByCard } from '../dishes.js';
+import { plate } from '../menu.js';
+import { ALLERGENS, FOODS, PRODUCTS } from '../products.js';
+import { button, esc, header, linkify, lower, num } from '../ui.js';
 import { ageOf } from './cardio.js';
 import { chooseDiet, dietAction } from './eat.js';
 import { goalFields, goalText, splitSwitch, splitTable } from './diet.js';
@@ -61,6 +64,7 @@ export const food = {
         <div class="show food-top"><div class="stage">${picture(x.art)}</div><div class="side">
           ${proof(x)}${x.facts ? `<dl class="four">${x.facts.map(([value, name]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}${x.macros ? macroBar(x.macros) : ''}</div></div></div></section>
       ${!young && dietAction(app.coach.diet, x.id) ? band(dietAction(app.coach.diet, x.id)) : ''}
+      ${inDish(app.coach.diet, x.id, band)}
       ${x.per ? band(`<h2>Что внутри, на 100 г</h2>${per100(x.per)}`) : ''}
       ${blocks.map(part => band(block(part))).join('')}
       ${notes.length || (x.adult && !young) ? band(`<h2>Важно</h2>${notes.map(part => `<p class="note">${esc(part.note)}</p>`).join('')}
@@ -71,6 +75,17 @@ export const food = {
 
   actions: { food: ({ app }, id) => app.push('food', { id }), follow: ({ app }, key) => chooseDiet(app, key) },
 };
+
+/** Аллергены рецепта и то, что из него человеку нельзя. */
+function inDish(diet, card, band) {
+  const dish = dishByCard(card);
+  if (!dish) return '';
+  const keys = Object.keys(ALLERGENS).filter(key => dish.items.some(x => PRODUCTS[x.food].has.includes(key))), { allergy, removed } = diet;
+  const bad = dish.items.filter(x => removed.includes(x.food) || PRODUCTS[x.food].has.some(key => allergy.includes(key))).map(x => x.food), ready = plate(dish, diet.taste);
+  const swaps = ready?.swaps.filter(([food]) => bad.includes(food)) ?? [];
+  return band(`<h2>Аллергены</h2><p>${keys.length ? `В обычном составе: ${keys.map(key => lower(ALLERGENS[key][0])).join(', ')}.` : 'Частых аллергенов в составе нет.'}</p>
+    ${bad.length ? `<div class="note warn"><p><b>Тебе это не подходит: ${bad.map(food => FOODS[food][0]).join(', ')}.</b> Рецепт ниже написан для обычного состава. ${swaps.length ? `Замена: ${swaps.map(([from, to]) => `${FOODS[from][0]} → ${FOODS[to][0]}`).join('; ')}.` : ready ? 'Просто не клади.' : 'Заменить нечем, лучше выбери другое блюдо.'}</p></div>` : ''}<div>${button('go', 'products', 'Мои аллергии и продукты')}</div>`);
+}
 
 const items = (tag, cls, list) => `<${tag} class="${cls}">${list.map(text => `<li>${esc(text)}</li>`).join('')}</${tag}>`;
 

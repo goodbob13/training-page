@@ -1,7 +1,9 @@
 // Питание человека: соединяет норму, вес и меню с дневником. Об экране ничего не знает.
 import { ADULT, emptyFood, foodNorm, isTeen, suited, tooYoung } from './food.js';
 import { DIETS, dietOf } from './diets.js';
-import { AVOID, another, buildDay, mealChoices, mealCount, pickDay, possible, splitNorm } from './menu.js';
+import { AVOID, another, buildDay, choices, fits, mealChoices, mealCount, pickDay, possible, splitNorm } from './menu.js';
+import { DISHES } from './dishes.js';
+import { ALLERGENS, PRODUCTS } from './products.js';
 import { byWeeks, check, dayOf, forecast, reached, record, smooth, targetFault, together, trendWeight } from './weight.js';
 import { STRENGTH } from './domain.js';
 
@@ -49,7 +51,7 @@ export class Diet {
   refusal(key) {
     if (this.tooYoung(key)) return 'age';
     if (DIETS[key]?.goal && DIETS[key].goal !== this.food.goal) return 'goal';
-    return possible(this.food.avoid, key) ? null : 'avoid';
+    return possible({ ...this.taste, diet: key }) ? null : 'avoid';
   }
 
   tooYoung(key) { return tooYoung(key, this.person.age); }
@@ -131,24 +133,56 @@ export class Diet {
   get mealChoices() { return mealChoices(this.food.diet); }
 
   get picks() {
-    const { menu, avoid, diet } = this.food, count = this.#count;
-    return menu?.day === this.today && menu.picks.length === count ? menu.picks : pickDay(count, avoid, this.today, diet);
+    const { menu } = this.food, count = this.#count;
+    return menu?.day === this.today && menu.picks.length === count && fits(menu.picks, this.taste) ? menu.picks : pickDay(count, this.taste, this.today);
   }
 
-  get meals() { return { ...buildDay(this.goal, this.picks, this.food.avoid, this.food.diet), goal: this.goal }; }
+  /** Меню на сегодня или null, если с этой диетой и списком «нельзя» собрать не из чего. */
+  get meals() { return possible(this.taste) ? { ...buildDay(this.goal, this.picks, this.taste), goal: this.goal } : null; }
 
-  swap(i) { this.#menu(this.picks.map((id, n) => n === i ? another(this.picks, i, this.food.avoid, this.food.diet) : id)); }
+  swap(i) { this.#menu(this.picks.map((id, n) => n === i ? another(this.picks, i, this.taste) : id)); }
   shuffle() {
     const turn = (this.food.menu?.day === this.today ? this.food.menu.turn ?? 0 : 0) + 1;
-    this.#menu(pickDay(this.#count, this.food.avoid, this.today + turn, this.food.diet), turn);
+    this.#menu(pickDay(this.#count, this.taste, this.today + turn), turn);
   }
   #menu(picks, turn = this.food.menu?.turn) { this.#save({ ...this.food, menu: { day: this.today, picks, turn } }); }
 
+  // ---------- Что нельзя и что не нравится ----------
+  get #eats() { return this.#state.eats; }
+  /** Всё, что влияет на состав блюд: группы, аллергены, отдельные продукты, свои варианты блюд и диета. */
+  get taste() { const { allergy, off, mine } = this.#eats; return { allergy, off, mine, avoid: this.food?.avoid ?? [], diet: this.food?.diet ?? null }; }
+  get allergy() { return this.#eats.allergy.filter(key => ALLERGENS[key]); }
+  get removed() { return this.#eats.off.filter(id => PRODUCTS[id]); }
+
+  #saveEats(fields) { this.#state.eats = { ...this.#eats, ...fields }; this.coach.store.save(); }
+
+  /** Отмечает или снимает аллерген. Запрет действует всегда, даже если меню после него не собрать: безопасность важнее. */
+  toggleAllergy(key) { this.#saveEats({ allergy: flip(this.#eats.allergy, key) }); }
+  /** Убирает продукт отовсюду или возвращает. */
+  toggleFood(id) { this.#saveEats({ off: flip(this.#eats.off, id) }); }
+
+  choices(dish, food) { return choices(DISHES[dish], food, this.taste); }
+  /** Меняет продукт в блюде насовсем. to: чем, '' убрать, null вернуть как было. false, если в блюде ничего не останется. */
+  change(dish, food, to) {
+    const { [dish]: now = {}, ...others } = this.#eats.mine, { [food]: _, ...rest } = now, next = to === null ? rest : { ...rest, [food]: to };
+    if (DISHES[dish].items.filter(x => x.base && next[x.food] !== '').length < 1) return false;
+    const picks = this.on && possible(this.taste) ? this.picks : null;
+    this.#saveEats({ mine: Object.keys(next).length ? { ...others, [dish]: next } : others });
+    if (picks) this.#menu(picks); // остальные блюда дня остаются на месте
+    return true;
+  }
+  /** Возвращает блюду обычный состав. */
+  restore(dish) { const { [dish]: _, ...mine } = this.#eats.mine; this.#saveEats({ mine }); }
+  /** Менял ли человек это блюдо или один продукт в нём. */
+  isMine(dish, food) { const mine = this.#eats.mine[dish]; return food ? mine?.[food] !== undefined : !!mine; }
+
   /** Убирает или возвращает группу продуктов. false, если без неё день не собрать. */
   toggle(key) {
-    const { avoid } = this.food, next = avoid.includes(key) ? avoid.filter(x => x !== key) : [...avoid, key].filter(x => AVOID[x]);
-    if (!possible(next, this.food.diet)) return false;
-    this.#save({ ...this.food, avoid: next, menu: null });
+    const next = flip(this.food.avoid, key).filter(x => AVOID[x]);
+    if (!this.food.avoid.includes(key) && !possible({ ...this.taste, avoid: next })) return false;
+    this.#save({ ...this.food, avoid: next });
     return true;
   }
 }
+
+const flip = (list, key) => list.includes(key) ? list.filter(x => x !== key) : [...list, key];

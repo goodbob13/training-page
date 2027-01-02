@@ -6,6 +6,7 @@ import { LIMITS } from '../domain.js';
 import { button, esc, header, plural, read } from '../ui.js';
 import { dayOf } from '../weight.js';
 import { dayText, dayButtons, goalText } from './diet.js';
+import { findProducts, limitsText, noMenu, searchFor } from './products.js';
 import { foodButton, foodList, normResult, normSection, numbers, picture, proof, teenNote } from './food.js';
 
 const TIPS = 3; // столько первых открытий вкладки висит подсказка, что её можно выключить
@@ -29,6 +30,7 @@ export const eat = {
     return `${header(`${app.backButton()}<h1 tabindex="-1">Питание</h1>${diet.on ? `${dayButtons(diet)}${numbers(diet.goal)}` : '<p>Сколько есть, что приготовить и какую диету выбрать.</p>'}`)}<main>
       ${params.tip ? `<section class="band"><div class="in"><div class="note tip"><p><b>Не нужна эта вкладка?</b> Её можно выключить в любой момент во вкладке «Профиль».</p><div class="row">${button('go', 'profile', 'Открыть профиль')}${button('gotIt', '', 'Понятно')}</div></div></div></section>` : ''}
       ${diet.on ? today(diet) + chosen(diet) + goal(diet) : start(coach)}
+      ${limits(diet)}
       <section class="band soft"><div class="in"><h2>Справочник</h2>
         <div class="find"><input id="food-query" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск по питанию" placeholder="Например, гречка" value="${esc(query)}">${button('clear', '', 'Стереть', { cls: query ? '' : 'gone' })}</div>
         <div id="food-found" class="found">${found()}</div></div></section></main>`;
@@ -54,6 +56,7 @@ export const eat = {
     clear: () => { const field = document.getElementById('food-query'); query = field.value = ''; refresh(); field.focus(); },
     food: ({ app }, id) => app.push('food', { id }),
     topic: ({ app }, topic) => app.push('foodTopic', { topic }),
+    products: ({ app }) => { searchFor(query); return app.push('products'); },
   },
 };
 
@@ -64,10 +67,13 @@ function refresh() {
 
 function found() {
   if (!query.trim()) return foodList();
-  const { items, typo } = foods.find(query);
-  if (!items.length) return '<p>Ничего не нашлось. Попробуй другое слово: продукт, блюдо или диету.</p>';
-  return `<p role="status">${typo ? `Похоже, ты ищешь «${esc(items[0].name)}».` : `Нашлось: ${items.length}`}</p><div class="cards tiled food">${items.slice(0, 24).map(foodButton).join('')}</div>`;
+  const { items, typo } = foods.find(query), { allergens, foods: own } = findProducts(query);
+  const more = allergens.length || own.length ? `<div>${button('products', '', allergens.length ? 'Где этот аллерген и чем заменить' : 'Состав и аллергены этого продукта')}</div>` : '';
+  if (!items.length) return more ? `<p role="status">В справочнике такой статьи нет, но есть в списке продуктов.</p>${more}` : '<p>Ничего не нашлось. Попробуй другое слово: продукт, блюдо или диету.</p>';
+  return `${more}<p role="status">${typo ? `Похоже, ты ищешь «${esc(items[0].name)}».` : `Нашлось: ${items.length}`}</p><div class="cards tiled food">${items.slice(0, 24).map(foodButton).join('')}</div>`;
 }
+
+const limits = diet => `<section class="band soft"><div class="in"><h2>Аллергии и продукты</h2><p>${limitsText(diet) || 'Отметь аллергию или нелюбимый продукт: заменю их в меню. Здесь же состав и аллергены каждого продукта.'}</p><div>${button('go', 'products', 'Продукты и аллергены')}</div></div></section>`;
 
 /** Нормы ещё нет: что мешает и что нажать. */
 function start(coach) {
@@ -77,9 +83,13 @@ function start(coach) {
   return band(`<h2>Сколько мне есть</h2>${normResult(coach)}<div>${button('go', 'norm', coach.diet.norm.kind === 'empty' ? 'Указать рост' : 'Настройки расчёта')}</div>`);
 }
 
-const today = diet => `<section class="band"><div class="in"><h2>Меню на сегодня</h2><ul class="list brief">${diet.meals.meals.map(({ name, dish, kcal }) =>
-  `<li><span class="thumb">${picture(dish.art)}</span><span><small class="mut">${name}</small><b>${esc(dish.name)}</b></span><small>${Math.round(kcal / 10) * 10} ккал</small></li>`).join('')}</ul>
+function today(diet) {
+  const day = diet.meals;
+  if (!day) return `<section class="band"><div class="in"><h2>Меню на сегодня</h2>${noMenu(diet)}</div></section>`;
+  return `<section class="band"><div class="in"><h2>Меню на сегодня</h2><ul class="list brief">${day.meals.map(({ name, art, title, kcal }) =>
+    `<li><span class="thumb">${picture(art)}</span><span><small class="mut">${name}</small><b>${esc(title)}</b></span><small>${Math.round(kcal / 10) * 10} ккал</small></li>`).join('')}</ul>
   <div>${button('go', 'menu', 'Граммы и замены', { cls: 'main' })}</div></div></section>`;
+}
 
 function chosen(diet) {
   const x = diet.diet, { norm: { pause } } = diet;
@@ -147,7 +157,7 @@ export async function chooseDiet(app, key) {
   const { diet } = app.coach, x = DIETS[key];
   const refusal = x && diet.refusal(key);
   if (refusal === 'age') return app.toast(diet.tooYoung(key));
-  if (refusal) return app.toast(refusal === 'goal' ? 'Эта диета только для сушки. Сначала выбери такую цель' : 'С твоим списком «Чего не ешь» эту диету не собрать. Верни что-нибудь в меню');
+  if (refusal) return app.toast(refusal === 'goal' ? 'Эта диета только для сушки. Сначала выбери такую цель' : 'С твоими аллергиями и нелюбимыми продуктами эту диету не собрать. Загляни в «Продукты и аллергены»');
   if (x?.ask && diet.food.diet !== key && !await app.ask(...x.ask, 'Мне подходит', 'Не буду')) return;
   diet.follow(key || null);
   app.open('eat');
