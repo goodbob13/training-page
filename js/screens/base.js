@@ -6,6 +6,7 @@ import { VIEWS } from '../poses.js';
 import { cardioButton, cardioList } from './cardio.js';
 import { foodButton, foodList } from './food.js';
 import { exerciseButton, muscles, play, still, thumb } from '../shapes.js';
+import { trackLink } from './track.js';
 import { SPORT, button, esc, header, linkify, plural, programCard } from '../ui.js';
 
 const KINDS = { exercises: ['Упражнения', 'и техника'], people: ['Спортсмены', 'и их тренеры'], cardio: ['Кардио', 'пульс и планы'], food: ['Питание', 'рацион и диеты'] };
@@ -136,7 +137,7 @@ export const exercise = {
   render({ app, params }) {
     const x = exercises.get(params.id) ?? exerciseOf(params.name), shape = VIEWS[x.view], work = muscles(x), moving = params.phase === null && shape.poses.length > 1;
     if (moving) play();
-    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(x.name)}</h1><p>${GROUPS[x.group]}. Нужно: ${esc(x.gear)}</p></div>`)}<main>
+    return `${header(`${app.backButton()}<div><h1 tabindex="-1">${esc(x.name)}</h1><p>${GROUPS[x.group]}. Нужно: ${esc(x.gear)}</p></div>${trackLink(app.coach, x, 'Мой прогресс')}`)}<main>
       <section class="band"><div class="in show">
         <div class="stage"${moving ? ` data-move="${x.view}"` : ''}>${figure(shape, moving ? 0 : params.phase, work, `Схема: ${esc(x.name)}`)}</div>
         <div class="side">
@@ -155,6 +156,7 @@ export const exercise = {
     phase: ({ app, params }, i) => { params.phase = +i; return app.render(); },
     play: ({ app, params }) => { params.phase = params.phase === null ? 0 : null; return app.render(); },
     open: ({ app }, id) => app.push('exercise', { id }),
+    track: ({ app }, key) => app.push('track', { key }),
   },
 };
 
