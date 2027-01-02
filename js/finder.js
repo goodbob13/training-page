@@ -440,7 +440,7 @@ export class Finder {
   }
 
   // ---------- Оценка ----------
-  /** Домашних программ 288. Показываем те, что собраны под названные снаряды, иначе под отмеченные раньше или без снарядов. */
+  /** Домашних программ 576. Показываем те, что собраны под названные снаряды, иначе под отмеченные раньше или без снарядов. */
   #pool(wants, saved) {
     const same = (a, b) => a.length === b.length && a.every(x => b.includes(x)), home = wants.find(x => x.kind === 'gear' && !x.against && x.gear), people = wants.filter(x => x.kind === 'person').flatMap(x => x.person.refs.filter(ref => ref.startsWith('hm:')).map(ref => ref.slice(3)));
     const gear = home ? home.gear : saved ?? [];

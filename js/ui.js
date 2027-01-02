@@ -7,8 +7,8 @@ import { plural } from './words.js';
 export { plural };
 
 // ---------- Слова ----------
-export const SPORT = { bb: ['Бодибилдинг', '51 программа'], up: ['Только верх', '24 программы', 'тренировки верха'],
-  pl: ['Пауэрлифтинг', '72 программы'], cf: ['Кроссфит', '17 программ'],
+export const SPORT = { bb: ['Бодибилдинг', '58 программ'], up: ['Только верх', '27 программ', 'тренировки верха'],
+  pl: ['Пауэрлифтинг', '79 программ'], cf: ['Кроссфит', '20 программ'],
   hm: ['Дома', 'снаряды или свой вес', 'домашние тренировки'] };
 /** Кто из героев стоит за направлением. */
 const PORTRAIT = { bb: 'bodibilder', up: 'brusya', pl: 'paver', cf: 'krossfit', hm: 'turnik' };
@@ -104,8 +104,28 @@ export const picture = (name, cls = '') => `<img${cls && ` class="${cls}"`} src=
 export const portrait = sport => `<span class="portrait ${sport}">${picture(PORTRAIT[sport])}</span>`;
 export const sportButtons = (action, active) => `<div class="sports" role="group" aria-label="Направление">${
   Object.entries(SPORT).map(([key, [name, count]]) => button(action, key, `${picture(PORTRAIT[key])}<b>${name}</b><small>${count}</small>`, { pressed: key === active, cls: `tile ${key}` })).join('')}</div>`;
+// ---------- Два дня в неделю: чего ждать ----------
+/** [метка в списке, заголовок, пояснение] или null. level: уровень человека, если он известен и выше уровня программы, верим ему. */
+export function paceOf(p, level) {
+  if (p.dpw !== 2) return null;
+  const rank = Math.max(...[p.level, level].map(x => Object.keys(LEVEL).indexOf(x)));
+  if (rank === 2) {
+    return ['Поддержание или медленный рост', 'Два дня: поддержание или медленный рост',
+      'Когда за плечами больше пяти лет тренировок, двух дней в неделю обычно хватает, чтобы сохранить форму или прибавлять понемногу. Хочешь максимум, выбирай программу на 3–5 дней.'];
+  }
+  if (!rank) return null;
+  return p.traits.includes('short') ? ['Короткие тренировки, мало подходов', 'Короткие тренировки, мало подходов',
+    'Расти можно и на двух днях. Эта программа нарочно короткая: только главное. Прибавлять будешь спокойнее, чем в насыщенных программах на два дня.']
+    : ['Плотные тренировки', 'Тренировки плотнее обычных',
+      `Расти можно и на двух днях. Но вся работа недели помещается в две тренировки, поэтому они насыщенные: ${minutes(...p.minutes)} без лишних пауз. Старайся не пропускать: один пропуск это половина недели.`];
+}
+/** Заметная плашка на странице программы и в совете. */
+export function paceNote(p, level) {
+  const pace = paceOf(p, level);
+  return pace ? `<div class="note pace" role="note"><h3>${pace[1]}</h3><p>${pace[2]}</p></div>` : '';
+}
 /** Программа в списке: название, цель и сколько раз в неделю. more: строки внизу карточки. */
-export const programCard = (action, p, author, more = '') => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small>${more}</span>`
+export const programCard = (action, p, author, more = '') => button(action, p.key, `<span><b>${esc(p.title)}</b><small>${esc(p.goal)}</small><small>${weeks(p.weekCount)}${author ? `. ${esc(author)}` : ''}</small>${paceOf(p) ? `<small class="pace-tag">${paceOf(p)[0]}</small>` : ''}${more}</span>`
   + `<span class="dd"><strong>${p.dpw}</strong>${days(p.dpw).split('\u00a0')[1]}<br>в неделю</span>`, { cls: 'prog' });
 export const sportAbout = sport => `<p class="mut">${DIRECTIONS[sport].short}</p>`; // кратко о направлении под кнопками
 export const face = festive => `<img class="face" src="img/blin-blinych-${festive ? 'novogodniy' : 'lico'}.svg" width="132" height="132" alt="">`;

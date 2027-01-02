@@ -20,12 +20,12 @@ const week = (coach, answer = () => ({})) => { for (let i = coach.current.progra
 
 test('программа есть для каждой цели, уровня и набора снарядов, не дольше 4 недель', () => {
   assert.equal(GEAR_SETS.length, 32);
-  assert.equal(homePrograms.length, 32 * HOME_GOALS.length * d.LEVELS.length);
-  for (const goal of HOME_GOALS) for (const level of d.LEVELS) for (const gear of GEAR_SETS) {
-    const p = catalog.get(homeKey(goal, level, [...gear].reverse()));
+  assert.equal(homePrograms.length, 2 * 32 * HOME_GOALS.length * d.LEVELS.length);
+  for (const goal of HOME_GOALS) for (const level of d.LEVELS) for (const gear of GEAR_SETS) for (const two of [false, true]) {
+    const p = catalog.get(homeKey(goal, level, [...gear].reverse(), two));
     assert.deepEqual([goal, p.level, p.weekCount], [goal, level, 4], p.key);
     assert.deepEqual(p.gear, gear);
-    assert.ok(p.dpw >= 3 && p.dpw <= 4 && p.minutes[0] <= p.minutes[1] && p.minutes[1] <= 75, `${p.key}: ${p.minutes}`);
+    assert.ok((two ? p.dpw === 2 : p.dpw >= 3 && p.dpw <= 4) && p.minutes[0] <= p.minutes[1] && p.minutes[1] <= (two ? 85 : 75), `${p.key}: ${p.minutes}`);
   }
 });
 

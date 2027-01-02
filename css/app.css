@@ -139,6 +139,8 @@ body:not(.focus) .ask { min-height: calc(100vh - var(--nav) - var(--safe-bottom)
 .up { color: var(--good); font-weight: 700; }
 .down { color: var(--red); font-weight: 700; }
 .note { border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; background: var(--card); max-width: 760px; }
+.pace { border: 2px solid var(--gold); background: #ffc21a1f; gap: 6px; }
+.pace h3 { color: var(--gold); }
 .progress { height: 8px; border-radius: 4px; background: #ffffff40; overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--gold); border-radius: 4px; transition: width .3s; }
 
@@ -490,6 +492,7 @@ main .figure.weight { padding: 14px 16px; border-radius: 14px; background: var(-
 .wants i::before, .wants i::after { content: ''; position: absolute; top: 5px; left: -1px; width: 14px; height: 2px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
 .wants i::after { transform: rotate(-45deg); }
 .prog .lost { color: var(--gold); }
+.prog .pace-tag { display: inline-block; margin-top: 6px; padding: 1px 8px; border: 1px solid var(--gold); border-radius: 8px; color: var(--gold); }
 
 /* ---------- Продукты, аллергены и замены ---------- */
 .ing { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 6px 2px; border: 0; border-radius: 0; background: none; font-size: 16px; }
