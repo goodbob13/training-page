@@ -21,10 +21,11 @@ import { menu } from './screens/diet.js';
 import { diets, eat, norm } from './screens/eat.js';
 import { change, products } from './screens/products.js';
 import { warmup } from './screens/warmup.js';
+import { care } from './screens/care.js';
 import { maxes } from './screens/maxes.js';
 import { profile, progress, traceChart } from './screens/me.js';
 
-const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, eat, norm, diets, menu, products, change, warmup, maxes, progress, profile };
+const SCREENS = { welcome, help, quiz, advice, direction, list, about, homeGear, weights, today, recommend, setup, plan, past, report, summary, catalog, program, author, base, exercise, person, cardio, food, foodTopic, eat, norm, diets, menu, products, change, warmup, care, maxes, progress, profile };
 const TABS = [
   ['today', 'Сегодня', '<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
   ['catalog', 'Программы', '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'],

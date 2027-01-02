@@ -4,6 +4,7 @@ import { body, circuitHero, workOf } from '../body.js';
 import { plainDayTitle } from '../directions.js';
 import { thumb } from '../shapes.js';
 import { barPanel, button, dayTable, days, esc, explainSwitch, header, heaviest, picture, tableHelp, tipBand, warmupButton, weekButtons, weeks } from '../ui.js';
+import { care, careBand, careButton } from './care.js';
 import { todayFood } from './diet.js';
 import { outcome } from './past.js';
 import { phaseText } from '../words.js';
@@ -54,7 +55,7 @@ export const today = {
         ${day.items.length ? '' : `<div class="hero">${picture('yoga', 'guest')}<p>Сегодня восстановление: сон, прогулка, вода. Мышцы растут именно сейчас.</p></div>`}
         ${back ? '' : start}${coach.pastDays.length ? `<div>${button('go', 'past', 'Исправить прошлый день', { cls: 'plain' })}</div>` : ''}`)}
       <main>${back ? comebackNote(back, cycle.week, start) : ''}
-      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${!explain && lifts.length ? `<div id="onbar" class="on-bar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : ''}${explain ? explainSwitch(coach) : ''}${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса дались очень тяжело. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach, pictureOf) + tableHelp([day]) + explainSwitch(coach)}</div></section>` : ''}
+      ${day.items.length ? `<section class="band"><div class="in"><h2>План на сегодня</h2>${!explain && lifts.length ? `<div id="onbar" class="on-bar">${barPanel(lifts, params.lift ?? 0, coach.step, '', app.fresh(params, lifts))}</div>` : ''}${explain ? explainSwitch(coach) : ''}${careBand(coach)}<div class="row">${warmupButton(program, cycle.week, cycle.day, explain ? 'Сначала разминка' : 'Разминка')}${careButton(coach)}</div>${coach.shouldScale && day.items.some(x => x.metcon) ? '<p class="note">Два последних комплекса дались очень тяжело. Сегодня убери примерно пятую часть повторов или веса.</p>' : ''}${explain ? plainDay(program, day, coach) : dayTable(day, coach.shownMaxes(), coach.step, coach, pictureOf) + tableHelp([day]) + explainSwitch(coach)}</div></section>` : ''}
       ${tipBand(coach)}
       <section class="band soft"><div class="in"><h2>${esc(program.title)}</h2>
         <p>${esc(program.goal)}. ${weeks(program.weeks.length)}, ${days(program.dpw)} в неделю.</p>
@@ -67,6 +68,8 @@ export const today = {
     lift: ({ app, params }, i) => { params.lift = +i; app.render(); },
     look: ({ app }) => { const { prefs } = app.coach.state; prefs.hero = !prefs.hero; app.store.save(); return app.render(); },
     report: ({ app }) => app.push('report'),
+    care: ({ app }) => app.push('care'),
+    careOver: care.actions.finish,
     details: ({ app }, key) => app.push('program', { key, plain: app.coach.explain }),
     change: async ({ app }) => {
       if (!await app.ask('Остановить программу?', 'Подберу другую. Максимумы и дневник сохранятся.', 'Подобрать другую', 'Оставить эту')) return;
